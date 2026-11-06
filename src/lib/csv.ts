@@ -1,0 +1,65 @@
+// Spreadsheets out of the app. Both open in Excel and Numbers; plain numbers (no £) so they can be added up and imported.
+import { CATEGORIES, category, KIND_NAME } from './categories';
+import { plain } from './money';
+import { type Business, type Data, quarterTotals } from './model';
+import { fmtDate, quarterOf, taxYearLabel, taxYearOf, taxYearRange } from './taxyear';
+
+const cell = (v: unknown) => {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const line = (cells: unknown[]) => cells.map(cell).join(',');
+const BOM = '﻿'; // so Excel reads £ and accents correctly
+
+/**
+ * The Quarter pack for one HMRC business and tax year. Each self-employed trade is its own business; all UK lets together are one
+ * UK property business, so property sources are passed in together: every HMRC category with its box and MTD field, quarter by quarter and
+ * cumulative ("to date", which is what each quarterly update sends). Bridging tools let you point at these cells.
+ */
+export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
+  const b = bs[0];
+  const rows = quarterTotals(d.entries, bs.map(x => x.id), taxYear);
+  const cats = CATEGORIES.filter(c => c.kind === b.kind);
+  const form = b.kind === 'self' ? 'SA103F (self-employment)' : 'SA105 (UK property)';
+  const { start, end } = taxYearRange(taxYear);
+  const out = [
+    line(['Quarterbook quarter pack']),
+    line([b.kind === 'property' ? 'UK property business' : 'Business', bs.map(x => x.name).join(' + ')]),
+    line(['Type', KIND_NAME[b.kind], 'Form', form]),
+    line(['Tax year', taxYearLabel(taxYear), 'From', fmtDate(start), 'To', fmtDate(end)]),
+    line(['Quarterly updates are cumulative: send the "to date" column for the quarter you are reporting.']),
+    '',
+    line(['Money in or out', 'Category', 'HMRC box', 'MTD field',
+      ...rows.flatMap(r => [`Q${r.q.n} only`, `Q${r.q.n} to date (to ${fmtDate(r.q.end)})`])]),
+  ];
+  for (const c of cats) {
+    out.push(line([c.flow === 'in' ? 'In' : 'Out', c.name + (c.disallowable ? ' (not allowed against tax)' : ''), c.box, c.mtd,
+      ...rows.flatMap(r => [plain(r.quarter.byCategory[c.code] ?? 0), plain(r.toDate.byCategory[c.code] ?? 0)])]));
+  }
+  out.push('');
+  out.push(line(['Total', 'Money in', '', '', ...rows.flatMap(r => [plain(r.quarter.in), plain(r.toDate.in)])]));
+  out.push(line(['Total', 'Allowable expenses', '', b.kind === 'self' ? 'periodExpenses.consolidatedExpenses' : 'expenses.consolidatedExpenses',
+    ...rows.flatMap(r => [plain(r.quarter.out), plain(r.toDate.out)])]));
+  out.push(line(['Total', 'Profit (money in minus allowable expenses)', '', '', ...rows.flatMap(r => [plain(r.quarter.profit), plain(r.toDate.profit)])]));
+  out.push('');
+  out.push(line(['If your turnover is under £90,000 a year, HMRC accepts one total for expenses (consolidatedExpenses) instead of each category.']));
+  out.push(line(['Made by Quarterbook from your own records. Check the figures before you send them.']));
+  return BOM + out.join('\r\n');
+}
+
+/** Every entry, one row each, for an accountant or your own spreadsheet. Signed amount: money in positive, money out negative. */
+export function allEntries(d: Data, taxYear?: number): string {
+  const biz = new Map(d.businesses.map(b => [b.id, b]));
+  const out = [line(['Date', 'Tax year', 'Quarter', 'Business', 'Business type', 'In or out', 'Category', 'HMRC box', 'Description',
+    'Amount', 'Signed amount', 'Note', 'ID'])];
+  const rows = d.entries.filter(e => taxYear === undefined || taxYearOf(e.date) === taxYear)
+    .sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
+  for (const e of rows) {
+    const b = biz.get(e.businessId);
+    const c = category(e.category);
+    out.push(line([e.date, taxYearLabel(taxYearOf(e.date)), `Q${quarterOf(e.date).n}`, b?.name ?? '', b ? KIND_NAME[b.kind] : '',
+      e.flow === 'in' ? 'In' : 'Out', c?.name ?? e.category, c?.box ?? '', e.title, plain(e.amount),
+      plain(e.flow === 'in' ? e.amount : -e.amount), e.note, e.id]));
+  }
+  return BOM + out.join('\r\n');
+}

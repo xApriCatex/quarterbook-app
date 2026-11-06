@@ -1,0 +1,78 @@
+// Getting the figures out: the Quarter pack per income source (for the MTD update), every entry, and the backup file.
+// Exporting is always free and never locked.
+import { useState } from 'react';
+import { View } from 'react-native';
+
+import { notify } from '@/components/confirm';
+import { Body, Button, Card, Chip, Chips, H2, Muted, Screen, Title } from '@/components/ui';
+import { toBackup } from '@/lib/backup';
+import { KIND_NAME } from '@/lib/categories';
+import { allEntries, quarterPack } from '@/lib/csv';
+import { type Business, type Data, taxYearsWithData, totals } from '@/lib/model';
+import { shareText } from '@/lib/share';
+import { activeBusinesses, getData, useData } from '@/lib/store';
+import { taxYearLabel, taxYearOf, taxYearRange, today } from '@/lib/taxyear';
+
+/** One pack per HMRC business: each self-employed trade on its own, all UK lets together. */
+function packs(d: Data): Business[][] {
+  const active = activeBusinesses(d);
+  const lets = active.filter(b => b.kind === 'property');
+  return [...active.filter(b => b.kind === 'self').map(b => [b]), ...(lets.length ? [lets] : [])];
+}
+
+const safe = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'business';
+
+export default function Export() {
+  const d = useData();
+  const t = today();
+  const years = taxYearsWithData(d.entries, t);
+  const [year, setYear] = useState(taxYearOf(t));
+  const label = taxYearLabel(year);
+  const yr = taxYearRange(year);
+
+  const share = async (text: string, name: string) => {
+    try { await shareText(text, name, 'text/csv'); } catch (e) { notify("Couldn't create the file", (e as Error).message); }
+  };
+
+  return (
+    <Screen>
+      <Title>Export</Title>
+      {years.length > 1 ? (
+        <Chips>{years.map(y => <Chip key={y} label={taxYearLabel(y)} on={y === year} onPress={() => setYear(y)} />)}</Chips>
+      ) : <Muted>Tax year {label}</Muted>}
+
+      {packs(d).map(bs => {
+        const n = totals(d.entries, yr.start, yr.end, bs.map(b => b.id)).count;
+        const property = bs[0].kind === 'property';
+        const name = property ? 'UK property' : bs[0].name;
+        return (
+          <Card key={bs[0].id}>
+            <H2>{name}</H2>
+            <Muted>{property ? bs.map(b => b.name).join(', ') : KIND_NAME.self} · {n} {n === 1 ? 'entry' : 'entries'} in {label}</Muted>
+            {property ? <Muted>HMRC counts all your UK lets as one property business, so they share one update.</Muted> : null}
+            <Button label="Share quarter pack" onPress={() => share(quarterPack(getData(), bs, year), `${safe(name)}-quarter-pack-${label}.csv`)}
+              hint="A spreadsheet with each HMRC category, quarter by quarter and year to date" />
+          </Card>
+        );
+      })}
+
+      <Card>
+        <H2>How to send your quarterly update</H2>
+        <Body>1. Share the quarter pack to Files, email or your computer.</Body>
+        <Body>2. Open it in a bridging tool that sends spreadsheet figures to HMRC. My Tax Digital is free; VitalTax and 123 Sheets cost about £30 a year.</Body>
+        <Body>3. Send the “to date” figures for the quarter you are reporting. Updates add up from 6 April.</Body>
+        <Muted>Quarterbook keeps your records; it doesn&apos;t send anything to HMRC itself. Check the figures before you send them.</Muted>
+      </Card>
+
+      <View style={{ gap: 10 }}>
+        <H2>Everything</H2>
+        <Button label={`Share all entries for ${label}`} kind="quiet" onPress={() => share(allEntries(getData(), year), `quarterbook-entries-${label}.csv`)}
+          hint="One row per entry, for an accountant or your own spreadsheet" />
+        <Button label="Save a backup" kind="quiet" onPress={async () => {
+          try { await shareText(toBackup(getData()), `quarterbook-backup-${t}.json`, 'application/json'); } catch (e) { notify("Couldn't create the backup", (e as Error).message); }
+        }} hint="Everything in Quarterbook as one file you can restore from Settings" />
+        <Muted>Your records live only on this phone. Save a backup to Files or iCloud Drive now and then.</Muted>
+      </View>
+    </Screen>
+  );
+}

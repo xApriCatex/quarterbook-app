@@ -1,0 +1,106 @@
+// The book in memory, mirrored to storage on every change. Screens read it with useData() and refresh by themselves.
+import { useSyncExternalStore } from 'react';
+
+import type { BusinessKind } from './categories';
+import * as db from './db';
+import { type Business, byNewest, type Data, DEFAULT_SETTINGS, type Entry, newId, type Settings } from './model';
+
+let data: Data = db.loadAll();
+data = { ...data, entries: [...data.entries].sort(byNewest), businesses: [...data.businesses].sort((a, b) => a.sort - b.sort) };
+const listeners = new Set<() => void>();
+
+function commit(next: Partial<Data>) {
+  data = { ...data, ...next };
+  listeners.forEach(l => l());
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function useData(): Data {
+  return useSyncExternalStore(subscribe, () => data, () => data);
+}
+
+export function getData(): Data {
+  return data;
+}
+
+// ---- businesses ----
+export function saveBusiness(b: Partial<Business> & { name: string; kind: BusinessKind }): Business {
+  const existing = b.id ? data.businesses.find(x => x.id === b.id) : undefined;
+  const next: Business = existing
+    ? { ...existing, ...b }
+    : { id: newId(), name: b.name, kind: b.kind, archived: false, sort: data.businesses.length, createdAt: Date.now() };
+  db.put('business', next);
+  commit({ businesses: [...data.businesses.filter(x => x.id !== next.id), next].sort((x, y) => x.sort - y.sort) });
+  return next;
+}
+
+export const activeBusinesses = (d: Data) => d.businesses.filter(b => !b.archived);
+
+// ---- entries ----
+export type EntryInput = Omit<Entry, 'id' | 'createdAt' | 'updatedAt'>;
+
+export function saveEntry(input: EntryInput, id?: string): Entry {
+  const now = Date.now();
+  const existing = id ? data.entries.find(e => e.id === id) : undefined;
+  const e: Entry = existing ? { ...existing, ...input, updatedAt: now } : { ...input, id: newId(), createdAt: now, updatedAt: now };
+  db.put('entry', e);
+  commit({ entries: [...data.entries.filter(x => x.id !== e.id), e].sort(byNewest) });
+  if (data.settings.lastBusinessId !== e.businessId) setSetting('lastBusinessId', e.businessId);
+  return e;
+}
+
+let lastDeleted: { entry: Entry; at: number } | null = null;
+let flash: { text: string; at: number } | null = null;
+
+export function removeEntry(id: string) {
+  const entry = data.entries.find(x => x.id === id);
+  if (!entry) return;
+  db.del('entry', id);
+  lastDeleted = { entry, at: Date.now() };
+  flash = null;
+  commit({ entries: data.entries.filter(x => x.id !== id) });
+}
+
+/** The entry deleted in the last few seconds, for the Undo bar. */
+export function recentlyDeleted(now: number, withinMs = 8000) {
+  return lastDeleted && now - lastDeleted.at < withinMs ? lastDeleted : null;
+}
+
+export function undoDelete() {
+  if (!lastDeleted) return;
+  const { entry } = lastDeleted;
+  lastDeleted = null;
+  db.put('entry', entry);
+  commit({ entries: [...data.entries, entry].sort(byNewest) });
+}
+
+/** A short message for the bar on the main screens ("Saved −£12.50 · Repairs and maintenance"). */
+export function setFlash(text: string) {
+  flash = { text, at: Date.now() };
+  lastDeleted = null;
+  commit({});
+}
+
+export function lastFlash(now: number, withinMs = 5000) {
+  return flash && now - flash.at < withinMs ? flash : null;
+}
+
+// ---- settings ----
+export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
+  db.putSetting(key, value);
+  commit({ settings: { ...data.settings, [key]: value } });
+}
+
+// ---- the whole book ----
+export function replaceAllData(next: Data) {
+  db.replaceAll(next);
+  commit({ ...next, entries: [...next.entries].sort(byNewest), businesses: [...next.businesses].sort((a, b) => a.sort - b.sort) });
+}
+
+export function deleteEverything() {
+  replaceAllData({ businesses: [], entries: [], settings: { ...DEFAULT_SETTINGS } });
+}

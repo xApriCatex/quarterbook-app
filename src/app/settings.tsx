@@ -1,0 +1,70 @@
+// Settings: income sources, the set-aside share, getting data out and back in, and deleting it.
+import { router } from 'expo-router';
+import { View } from 'react-native';
+
+import { confirm, notify } from '@/components/confirm';
+import { Body, Chip, Chips, Group, H2, Muted, Row, Screen, SwitchRow } from '@/components/ui';
+import { fromBackup, toBackup } from '@/lib/backup';
+import { pickText, shareText } from '@/lib/share';
+import { deleteEverything, getData, replaceAllData, setSetting, useData } from '@/lib/store';
+import { today } from '@/lib/taxyear';
+
+const SHARES = [15, 20, 25, 30, 35, 40];
+
+export default function Settings() {
+  const d = useData();
+  const n = d.entries.length;
+  const active = d.businesses.filter(b => !b.archived).length;
+
+  const restore = async () => {
+    const text = await pickText();
+    if (!text) return;
+    try {
+      const next = fromBackup(text);
+      if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Quarterbook now (${n} entries).`, 'Restore')) {
+        replaceAllData(next);
+        notify('Restored', `${next.entries.length} entries are back.`);
+      }
+    } catch (err) {
+      notify("Couldn't restore", (err as Error).message);
+    }
+  };
+
+  const wipe = async () => {
+    if (!(await confirm('Delete everything?', `This removes all ${n} entries and your income sources from this phone. Save a backup first if you might need them; HMRC expects records to be kept for 5 years.`, 'Continue'))) return;
+    if (await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything')) {
+      deleteEverything();
+      router.replace('/welcome');
+    }
+  };
+
+  return (
+    <Screen edges={['left', 'right', 'bottom']}>
+      <Group>
+        <Row label="Income sources" value={`${active} ›`} onPress={() => router.push('/businesses')} />
+      </Group>
+
+      <H2>Set aside for tax</H2>
+      <Muted>The share of your profit the Quarter screen suggests putting aside. Many people use 20 to 30%.</Muted>
+      <Chips>{SHARES.map(p => <Chip key={p} label={`${p}%`} on={d.settings.setAsidePct === p} onPress={() => setSetting('setAsidePct', p)} />)}</Chips>
+      <Muted>A rough guide to help you save, not tax advice.</Muted>
+
+      <Group>
+        <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => setSetting('haptics', v)} />
+      </Group>
+
+      <H2>Your data</H2>
+      <Group>
+        <Row label="Save a backup" onPress={async () => {
+          try { await shareText(toBackup(getData()), `quarterbook-backup-${today()}.json`, 'application/json'); } catch (e) { notify("Couldn't create the backup", (e as Error).message); }
+        }} />
+        <Row label="Restore from a backup" onPress={restore} />
+        <Row label="Delete everything" danger onPress={wipe} />
+      </Group>
+      <View style={{ gap: 6 }}>
+        <Body>Your records stay on this phone. Quarterbook has no account, no bank connection and no tracking, and sends nothing anywhere unless you share a file.</Body>
+        <Muted>Keep records for at least 5 years after the 31 January deadline for each tax year.</Muted>
+      </View>
+    </Screen>
+  );
+}

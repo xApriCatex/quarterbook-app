@@ -1,0 +1,50 @@
+// First run: the promise, then the first income source. No account.
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+
+import { Body, Button, Card, Field, Muted, Screen, Segmented, Title } from '@/components/ui';
+import type { BusinessKind } from '@/lib/categories';
+import { saveBusiness, setSetting, useData } from '@/lib/store';
+
+export default function Welcome() {
+  const d = useData();
+  const [step, setStep] = useState(d.businesses.length ? 2 : 1);
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<BusinessKind>('self');
+
+  const finish = () => {
+    if (!name.trim() && !d.businesses.length) return;
+    if (name.trim()) saveBusiness({ name: name.trim(), kind });
+    setSetting('onboarded', true);
+    router.replace('/');
+  };
+
+  return (
+    <Screen edges={['top', 'left', 'right', 'bottom']}>
+      <View style={{ height: 24 }} />
+      {step === 1 ? (
+        <>
+          <Title>Your tax records, kept in seconds</Title>
+          <Body>Quarterbook keeps the records Making Tax Digital asks for, sorted into HMRC&apos;s own categories as you go.</Body>
+          <Card style={{ gap: 6 }}>
+            <Body>· No account and no bank login.</Body>
+            <Body>· Everything stays on this phone.</Body>
+            <Body>· Exporting your figures is always free.</Body>
+          </Card>
+          <Button label="Get started" big onPress={() => setStep(2)} />
+        </>
+      ) : (
+        <>
+          <Title>Your first income source</Title>
+          <Body>Give it a name you&apos;ll recognise. If you have more than one, like a trade and a rental flat, you can add the others later.</Body>
+          <Segmented options={[['self', 'Self-employed work'], ['property', 'Rental property']]} value={kind} onChange={setKind} />
+          <Field placeholder={kind === 'self' ? 'e.g. Plumbing, Etsy shop, Deliveries' : 'e.g. Flat 2, 14 Mill Lane'} value={name} onChangeText={setName}
+            onSubmitEditing={finish} returnKeyType="done" accessibilityLabel="Name of the income source" autoFocus />
+          <Button label={name.trim() ? `Start with ${name.trim()}` : 'Type a name to start'} big disabled={!name.trim()} onPress={finish} />
+          <Muted>Quarterbook is a record keeper, not tax advice.</Muted>
+        </>
+      )}
+    </Screen>
+  );
+}

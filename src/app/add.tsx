@@ -1,0 +1,196 @@
+// Add or change one entry. Amount first on a big number pad; everything else has a sensible default or is remembered.
+// A repeat item is three taps: a recent item, the amount, Save.
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { confirm } from '@/components/confirm';
+import { DateField } from '@/components/date-field';
+import { Keypad } from '@/components/keypad';
+import { Button, Chip, Chips, Field, HEADING_MAX, Muted, Segmented, tap, useBigText } from '@/components/ui';
+import { type Category, category, categoriesFor, defaultCategory, type Flow } from '@/lib/categories';
+import { fmtSigned, padDisplay, penceToText, press, textToPence } from '@/lib/money';
+import { recents, rememberedCategory } from '@/lib/model';
+import { activeBusinesses, removeEntry, saveEntry, setFlash, useData } from '@/lib/store';
+import { addDays, fmtWeekday, today } from '@/lib/taxyear';
+import { F, NUM, themed, useC } from '@/theme';
+
+export default function Add() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const d = useData();
+  const st = useSt();
+  const c = useC();
+  const big = useBigText();
+  const t = today();
+  const editing = id ? d.entries.find(e => e.id === id) : undefined;
+  const businesses = activeBusinesses(d);
+  const startBiz = editing?.businessId ?? (businesses.find(b => b.id === d.settings.lastBusinessId) ?? businesses[0])?.id;
+
+  const [flow, setFlow] = useState<Flow>(editing?.flow ?? 'out');
+  const [amount, setAmount] = useState(editing ? penceToText(editing.amount) : '');
+  const [businessId, setBusinessId] = useState<string>(startBiz ?? '');
+  const [title, setTitle] = useState(editing?.title ?? '');
+  const [cat, setCat] = useState<string | null>(editing?.category ?? null);
+  const [catChosen, setCatChosen] = useState(!!editing); // picked by hand: don't let the description overwrite it
+  const [date, setDate] = useState(editing?.date ?? t);
+  const [note, setNote] = useState(editing?.note ?? '');
+  const [picking, setPicking] = useState(false);
+  const [saveAfterPick, setSaveAfterPick] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [otherDate, setOtherDate] = useState(!!editing && editing.date !== t && editing.date !== addDays(t, -1));
+
+  const biz = d.businesses.find(b => b.id === businessId) ?? businesses[0];
+  const kind = biz?.kind ?? 'self';
+  const suggestions = editing ? [] : recents(d.entries.filter(e => e.flow === flow), 6, new Set(businesses.map(b => b.id)));
+
+  // The category shown: picked by hand, else remembered from the description, else the obvious one for money in.
+  const remembered = rememberedCategory(d.entries, d.businesses, title, businessId, flow);
+  const effective = cat && category(cat)?.kind === kind && category(cat)?.flow === flow ? cat
+    : remembered ?? (flow === 'in' ? defaultCategory(kind, 'in') : null);
+  const pence = textToPence(amount);
+
+  const changeFlow = (f: Flow) => { setFlow(f); if (!catChosen || category(cat ?? '')?.flow !== f) { setCat(null); setCatChosen(false); } };
+  const changeBiz = (bid: string) => {
+    setBusinessId(bid);
+    if (category(cat ?? '')?.kind !== d.businesses.find(b => b.id === bid)?.kind) { setCat(null); setCatChosen(false); }
+  };
+  const pickSuggestion = (s: (typeof suggestions)[number]) => {
+    setBusinessId(s.businessId); setTitle(s.title); setCat(s.category); setCatChosen(true);
+  };
+
+  const save = (chosen = effective) => {
+    if (!biz || !pence) return;
+    if (!chosen) { setSaveAfterPick(true); setPicking(true); return; }
+    const e = saveEntry({ businessId: biz.id, flow, amount: pence, date, category: chosen, title: title.trim(), note: note.trim() }, editing?.id);
+    setFlash(`${editing ? 'Changed' : 'Saved'} ${fmtSigned(e.amount, e.flow)} · ${category(e.category)?.name ?? ''}`);
+    router.back();
+  };
+
+  const del = async () => {
+    if (!editing) return;
+    if (await confirm('Delete this entry?', `${fmtSigned(editing.amount, editing.flow)} on ${fmtWeekday(editing.date)}. You can undo straight after.`, 'Delete')) {
+      removeEntry(editing.id);
+      router.back();
+    }
+  };
+
+  if (!biz) return null;
+
+  const catName = effective ? category(effective)!.name : 'Choose a category';
+  const usedBefore = [...new Set(d.entries.filter(e => e.businessId === businessId && e.flow === flow).map(e => e.category))]
+    .slice(0, 3).map(code => category(code)).filter((x): x is Category => x !== undefined && x.kind === kind);
+
+  if (picking) {
+    return (
+      <SafeAreaView style={st.screen} edges={['top', 'left', 'right', 'bottom']}>
+        <View style={st.head}>
+          <Pressable onPress={() => { setPicking(false); setSaveAfterPick(false); }} accessibilityRole="button" hitSlop={12}><Text style={st.headLink}>Back</Text></Pressable>
+          {big ? <View style={{ flex: 1 }} /> : <Text style={st.headTitle} maxFontSizeMultiplier={HEADING_MAX}>{flow === 'in' ? 'What came in?' : 'What was it for?'}</Text>}
+          <View style={{ width: 44 }} />
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 40 }}>
+          {usedBefore.length ? <Muted>Used before</Muted> : null}
+          {[...usedBefore, ...(usedBefore.length ? [null] : []), ...categoriesFor(kind, flow)].map((x, i) => x === null ? <Muted key="all" style={{ marginTop: 8 }}>All categories</Muted> : (
+            <Pressable key={x.code + i} accessibilityRole="radio" accessibilityState={{ selected: x.code === effective }} accessibilityLabel={`${x.name}. ${x.hint}`}
+              onPress={() => {
+                tap(); setCat(x.code); setCatChosen(true); setPicking(false);
+                if (saveAfterPick) save(x.code);
+              }}
+              style={({ pressed }) => [st.catRow, x.code === effective && st.catOn, pressed && { opacity: 0.7 }]}>
+              <Text style={st.catName}>{x.name}</Text>
+              <Text style={st.catHint}>{x.hint}</Text>
+            </Pressable>
+          ))}
+          <Muted style={{ marginTop: 8 }}>These are HMRC&apos;s own categories, so your totals match the boxes on the tax return.</Muted>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+
+  return (
+    <SafeAreaView style={st.screen} edges={['top', 'left', 'right', 'bottom']}>
+      <View style={st.head}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={12}><Text style={st.headLink}>Cancel</Text></Pressable>
+        {big ? <View style={{ flex: 1 }} /> : <Text style={st.headTitle} maxFontSizeMultiplier={HEADING_MAX}>{editing ? 'Change entry' : 'New entry'}</Text>}
+        {editing ? (
+          <Pressable onPress={del} accessibilityRole="button" accessibilityLabel="Delete entry" hitSlop={12}><Text style={[st.headLink, { color: c.danger }]}>Delete</Text></Pressable>
+        ) : <View style={{ width: 52 }} />}
+      </View>
+
+      <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
+        <Segmented options={[['out', 'Money out'], ['in', 'Money in']]} value={flow} onChange={changeFlow} />
+        <Text style={[st.amount, flow === 'in' && { color: c.income }]} accessibilityLabel={`Amount ${padDisplay(amount)}`}
+          maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1}>
+          {flow === 'in' ? '+' : '−'}{padDisplay(amount)}
+        </Text>
+
+        {suggestions.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
+            {suggestions.map(s => (
+              <Chip key={`${s.businessId}|${s.flow}|${s.title}`} label={s.title} on={false} onPress={() => pickSuggestion(s)}
+                hint={`Fills in ${category(s.category)?.name}${businesses.length > 1 ? ', ' + d.businesses.find(b => b.id === s.businessId)?.name : ''}`} />
+            ))}
+          </ScrollView>
+        ) : null}
+
+        <Field placeholder={flow === 'in' ? 'Who paid? e.g. Mrs Patel, Uber' : 'What was it? e.g. Screwfix, phone bill'} value={title}
+          onChangeText={v => setTitle(v)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} returnKeyType="done"
+          onSubmitEditing={() => Keyboard.dismiss()} accessibilityLabel="Description" />
+
+        <Pressable onPress={() => { Keyboard.dismiss(); setSaveAfterPick(false); setPicking(true); }} accessibilityRole="button" accessibilityLabel={`Category: ${catName}`}
+          accessibilityHint="Opens the list of categories" style={({ pressed }) => [st.pick, pressed && { opacity: 0.7 }]}>
+          <Muted>Category</Muted>
+          <Text style={[st.pickValue, !effective && { color: c.link }]}>{catName} ›</Text>
+        </Pressable>
+
+        {businesses.length > 1 ? (
+          <View style={{ gap: 6 }}>
+            <Muted>Income source</Muted>
+            <Chips>{businesses.map(b => <Chip key={b.id} label={b.name} on={b.id === businessId} onPress={() => changeBiz(b.id)} />)}</Chips>
+          </View>
+        ) : null}
+
+        <View style={{ gap: 6 }}>
+          <Muted>Date</Muted>
+          <View style={[st.dates, big && { flexDirection: 'column', alignItems: 'flex-start' }]}>
+            <Chips>
+              <Chip label="Today" on={!otherDate && date === t} onPress={() => { setDate(t); setOtherDate(false); }} />
+              <Chip label="Yesterday" on={!otherDate && date === addDays(t, -1)} onPress={() => { setDate(addDays(t, -1)); setOtherDate(false); }} />
+              <Chip label="Other date" on={otherDate} onPress={() => setOtherDate(true)} />
+            </Chips>
+            {otherDate ? <DateField value={date} onChange={setDate} max={t} label="Date of the entry" /> : null}
+          </View>
+        </View>
+
+        {editing ? <Field placeholder="Note (optional)" value={note} onChangeText={setNote} multiline accessibilityLabel="Note" /> : null}
+      </ScrollView>
+
+      <View style={st.bottom}>
+        {!typing ? <Keypad onKey={k => setAmount(a => press(a, k))} /> : null}
+        <Button label={!pence ? 'Type an amount' : effective ? (editing ? 'Save changes' : 'Save') : 'Choose a category'} big disabled={!pence} onPress={() => save()}
+          hint={effective ? `Saves ${fmtSigned(pence, flow)} to ${catName}` : 'Opens the list of categories first'} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+
+const useSt = themed(c => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: c.bg },
+  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
+  headLink: { fontFamily: F.sans, fontSize: 17, lineHeight: 22, color: c.link, fontWeight: '600' },
+  headTitle: { fontFamily: F.serif, fontSize: 19, lineHeight: 24, fontWeight: '600', color: c.text, flexShrink: 1, textAlign: 'center' },
+  body: { paddingHorizontal: 16, paddingBottom: 16, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' },
+  amount: { fontFamily: F.sans, fontSize: 50, lineHeight: 60, fontWeight: '600', color: c.text, textAlign: 'center', marginVertical: 4, ...NUM },
+  pick: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, gap: 2 },
+  pickValue: { fontFamily: F.sans, fontSize: 17, lineHeight: 23, color: c.text, fontWeight: '600' },
+  dates: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  bottom: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line,
+    backgroundColor: c.bg, maxWidth: 640, width: '100%', alignSelf: 'center' },
+  catRow: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, gap: 2 },
+  catOn: { borderColor: c.accent, borderWidth: 2 },
+  catName: { fontFamily: F.sans, fontSize: 17, lineHeight: 23, fontWeight: '600', color: c.text },
+  catHint: { fontFamily: F.sans, fontSize: 14, lineHeight: 19, color: c.muted },
+}));
