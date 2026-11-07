@@ -3,20 +3,19 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
-import { lastFlash, recentlyDeleted, undoDelete, unreadableAtStart, useData } from '@/lib/store';
+import { dismissProblem, undoDelete, useNotices } from '@/lib/store';
 import { F, themed } from '@/theme';
 
-let seenProblem = false;
-
 export function Notices() {
-  useData(); // re-render when something is saved or deleted
+  const n = useNotices(); // selected state only: the bar never calls into the store while it draws
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const deleted = recentlyDeleted(now); // a message newer than the last tick counts as fresh
-  const flash = lastFlash(now);
+  // A message newer than the last tick counts as fresh.
+  const deleted = n.deleted && now - n.deleted.at < 8000 ? n.deleted : null;
+  const flash = n.flash && now - n.flash.at < 5000 ? n.flash : null;
   const st = useSt();
   if (deleted) {
     return (
@@ -28,12 +27,12 @@ export function Notices() {
       </View>
     );
   }
-  const unreadable = unreadableAtStart();
-  if (unreadable && !seenProblem) {
+  const unreadable = n.problem;
+  if (unreadable) {
     return (
       <View style={st.bar} accessibilityLiveRegion="polite">
         <Text style={st.text}>{unreadable === 1 ? 'Some saved data' : `${unreadable} saved records`} couldn&apos;t be read and {unreadable === 1 ? 'is' : 'are'} left out. A copy was kept. Restore a backup if something is missing.</Text>
-        <Pressable onPress={() => { seenProblem = true; setNow(Date.now()); }} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12}>
+        <Pressable onPress={dismissProblem} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12}>
           <Text style={[st.text, st.action]}>OK</Text>
         </Pressable>
       </View>

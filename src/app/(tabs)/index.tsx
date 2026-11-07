@@ -17,7 +17,7 @@ export default function Quarter() {
   const st = useSt();
   const c = useC();
   const big = useBigText();
-  const t = today();
+  const t = useToday(); // re-checked at midnight and on return to the app
   if (!d.settings.onboarded || d.businesses.length === 0) return <Redirect href="/welcome" />;
 
   const businesses = activeBusinesses(d);

@@ -38,6 +38,22 @@ export function getData(): Data {
 /** How many saved records couldn't be read when the app opened; a copy was kept, nothing was overwritten. */
 export const unreadableAtStart = () => db.loadProblem();
 
+// What the message bar shows. Kept as one value that is replaced on every change, so a screen can select it
+// (useNotices) instead of calling into the store while it draws.
+type Notice = { deleted: { entry: Entry; at: number } | null; flash: { text: string; at: number } | null; problem: number };
+let notice: Notice = { deleted: null, flash: null, problem: db.loadProblem() };
+function setNotice(n: Partial<Notice>) { notice = { ...notice, ...n }; }
+
+export function useNotices(): Notice {
+  return useSyncExternalStore(subscribe, () => notice, () => notice);
+}
+
+/** The "some saved data couldn't be read" bar has been read and dismissed. */
+export function dismissProblem() {
+  setNotice({ problem: 0 });
+  commit({});
+}
+
 // ---- businesses ----
 export function saveBusiness(b: Partial<Business> & { name: string; kind: BusinessKind }): Business {
   const existing = b.id ? data.businesses.find(x => x.id === b.id) : undefined;
@@ -65,40 +81,38 @@ export function saveEntry(input: EntryInput, id?: string): Entry {
   return e;
 }
 
-let lastDeleted: { entry: Entry; at: number } | null = null;
-let flash: { text: string; at: number } | null = null;
-
 export function removeEntry(id: string) {
   const entry = data.entries.find(x => x.id === id);
   if (!entry) return;
   store(() => db.del('entry', id));
-  lastDeleted = { entry, at: Date.now() };
-  flash = null;
+  setNotice({ deleted: { entry, at: Date.now() }, flash: null });
   commit({ entries: data.entries.filter(x => x.id !== id) });
 }
 
 /** The entry deleted in the last few seconds, for the Undo bar. */
 export function recentlyDeleted(now: number, withinMs = 8000) {
-  return lastDeleted && now - lastDeleted.at < withinMs ? lastDeleted : null;
+  const d = notice.deleted;
+  return d && now - d.at < withinMs ? d : null;
 }
 
 export function undoDelete() {
-  if (!lastDeleted) return;
-  const { entry } = lastDeleted;
+  const entry = notice.deleted?.entry;
+  // Nothing to bring back if its income source has gone since (a restore or "delete everything" in between).
+  if (!entry || !data.businesses.some(b => b.id === entry.businessId)) { setNotice({ deleted: null }); commit({}); return; }
   store(() => db.put('entry', entry));
-  lastDeleted = null;
+  setNotice({ deleted: null });
   commit({ entries: [...data.entries, entry].sort(byNewest) });
 }
 
 /** A short message for the bar on the main screens ("Saved −£12.50 · Repairs and maintenance"). */
 export function setFlash(text: string) {
-  flash = { text, at: Date.now() };
-  lastDeleted = null;
+  setNotice({ flash: { text, at: Date.now() }, deleted: null });
   commit({});
 }
 
 export function lastFlash(now: number, withinMs = 5000) {
-  return flash && now - flash.at < withinMs ? flash : null;
+  const f = notice.flash;
+  return f && now - f.at < withinMs ? f : null;
 }
 
 // ---- settings ----
@@ -111,6 +125,7 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 /** Replaces the whole book. If storage refuses, it throws and nothing (records or settings) has changed. */
 export function replaceAllData(next: Data) {
   store(() => db.replaceAll(next));
+  setNotice({ deleted: null, flash: null }); // an Undo from before would bring back an entry from the old book
   commit({ ...next, entries: [...next.entries].sort(byNewest), businesses: [...next.businesses].sort((a, b) => a.sort - b.sort) });
 }
 
