@@ -25,7 +25,7 @@ const sorted = (d: Data): Data => ({ ...d, entries: [...d.entries].sort(byNewest
 let readFailed = false;
 let justRecovered = false;
 function firstRead(): Data {
-  return sorted(db.loadAll());
+  try { return sorted(db.loadAll()); } catch (e) { console.warn('storage read', e); readFailed = true; return blank(); }
 }
 let data: Data = firstRead();
 const listeners = new Set<() => void>();
