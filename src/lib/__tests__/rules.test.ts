@@ -330,7 +330,7 @@ describe('checking stored records', () => {
     });
     expect(data.businesses.map(b => b.id)).toEqual(['b1']);
     expect(data.entries.map(e => e.id)).toEqual(['ok']);
-    expect(bad).toBe(2 + 11);
+    expect(bad).toBe(2 + 11 + 3); // three settings put back to their defaults count too (rule 41g)
     expect(data.settings).toEqual({ onboarded: true, setAsidePct: 25, haptics: true, lastBusinessId: null });
   });
   test('settings outside the range go back to their defaults', () => {
