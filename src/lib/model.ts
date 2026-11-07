@@ -34,7 +34,7 @@ export type Totals = { in: number; out: number; disallowed: number; credit: numb
 
 /**
  * Adds up entries between two dates (inclusive). Money HMRC won't allow (client entertaining) is kept out of profit, and so is
- * mortgage interest on homes, which HMRC doesn't deduct (it gives a 20% tax credit instead, from box 44).
+ * mortgage interest on homes, which HMRC doesn't deduct (it earns a basic-rate tax reduction instead, within limits, from box 44).
  */
 export function totals(entries: Entry[], from: string, to: string, businessId?: string | string[]): Totals {
   const t: Totals = { in: 0, out: 0, disallowed: 0, credit: 0, profit: 0, byCategory: {}, count: 0 };
