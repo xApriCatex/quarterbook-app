@@ -1,13 +1,4 @@
-// Browser preview versions: the report opens in a print window, files download.
-export async function sharePdf(html: string, _name: string) {
-  const w = window.open('', '_blank');
-  if (!w) return;
-  w.document.write(html);
-  w.document.close();
-  w.focus();
-  setTimeout(() => w.print(), 300);
-}
-
+// Browser preview versions: files download.
 export async function shareText(text: string, name: string, mimeType: string) {
   const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
   const a = document.createElement('a');

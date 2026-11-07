@@ -25,7 +25,7 @@ function schedule() {
   timer = setTimeout(recheckDay, Math.max(1000, midnight.getTime() - n.getTime()));
 }
 
-function subscribe(l: () => void) {
+export function watchDay(l: () => void) {
   listeners.add(l);
   if (!appWatch) appWatch = AppState.addEventListener('change', s => { if (s === 'active') recheckDay(); });
   recheckDay();
@@ -39,5 +39,5 @@ export const currentDay = () => day;
 
 /** Today's date (YYYY-MM-DD, local), refreshed at midnight and on return to the app. */
 export function useToday(): string {
-  return useSyncExternalStore(subscribe, currentDay, currentDay);
+  return useSyncExternalStore(watchDay, currentDay, currentDay);
 }

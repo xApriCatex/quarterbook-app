@@ -18,6 +18,7 @@ export default function RootLayout() {
         <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="settings" options={{ ...pushed, title: 'Settings' }} />
         <Stack.Screen name="businesses" options={{ ...pushed, title: 'Income sources' }} />
+        <Stack.Screen name="privacy" options={{ ...pushed, title: 'Privacy' }} />
       </Stack>
     </ThemeProvider>
   );

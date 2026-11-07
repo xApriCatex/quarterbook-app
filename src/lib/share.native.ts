@@ -1,16 +1,7 @@
-// Getting files out of (and back into) the phone: the share sheet for the PDF, spreadsheet and backup; the file picker to restore.
+// Getting files out of (and back into) the phone: the share sheet for the spreadsheets and backup; the file picker to restore.
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
-import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-
-export async function sharePdf(html: string, name: string) {
-  const { uri } = await Print.printToFileAsync({ html, width: 595, height: 842 });
-  const dest = new File(Paths.cache, name);
-  if (dest.exists) dest.delete();
-  new File(uri).move(dest);
-  await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Save or send' });
-}
 
 export async function shareText(text: string, name: string, mimeType: string) {
   const f = new File(Paths.cache, name);
