@@ -57,6 +57,17 @@ export function totals(entries: Entry[], from: string, to: string, businessId?: 
  * archived ones too: a source you stopped using still made its profit this year. Each trade stands alone, but all UK lets
  * are one property business for HMRC, so a loss on one flat reduces the profit on another.
  */
+/**
+ * The sources the Quarter screen shows a card for: every one in use, plus any no longer in use that has money in this tax year
+ * so far, because set-aside still counts that money and the cards should add up to it.
+ */
+export function quarterCards(d: Data, todayDate: string): { business: Business; retired: boolean }[] {
+  const { start } = taxYearRange(taxYearOf(todayDate));
+  return d.businesses
+    .filter(b => !b.archived || totals(d.entries, start, todayDate, b.id).count > 0)
+    .map(b => ({ business: b, retired: b.archived }));
+}
+
 export function setAside(entries: Entry[], businesses: Business[], taxYear: number, pct: number): number {
   const { start, end } = taxYearRange(taxYear);
   const groups = [...businesses.filter(b => b.kind === 'self').map(b => [b.id]), businesses.filter(b => b.kind === 'property').map(b => b.id)];

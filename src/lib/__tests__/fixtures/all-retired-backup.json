@@ -1,0 +1,79 @@
+{
+ "format": "quarterbook-backup",
+ "version": 1,
+ "savedAt": "2026-11-01T10:00:00.000Z",
+ "businesses": [
+  {
+   "id": "b1",
+   "name": "Plumbing",
+   "kind": "self",
+   "archived": true,
+   "sort": 0,
+   "createdAt": 1
+  },
+  {
+   "id": "b2",
+   "name": "Flat 2",
+   "kind": "property",
+   "archived": true,
+   "sort": 1,
+   "createdAt": 2
+  }
+ ],
+ "entries": [
+  {
+   "id": "e1",
+   "businessId": "b1",
+   "flow": "in",
+   "amount": 1245050,
+   "date": "2026-04-06",
+   "category": "se.turnover",
+   "title": "Mrs Patel, \"boiler\"\nreplacement",
+   "note": "paid by card",
+   "createdAt": 1,
+   "updatedAt": 6
+  },
+  {
+   "id": "e2",
+   "businessId": "b1",
+   "flow": "out",
+   "amount": 1,
+   "date": "2027-04-05",
+   "category": "se.repairs",
+   "title": "Screwfix 🔧",
+   "note": "",
+   "createdAt": 2,
+   "updatedAt": 7
+  },
+  {
+   "id": "e3",
+   "businessId": "b2",
+   "flow": "in",
+   "amount": 95000,
+   "date": "2028-02-29",
+   "category": "pr.rent",
+   "title": "Rent Feb",
+   "note": "",
+   "createdAt": 3,
+   "updatedAt": 8
+  },
+  {
+   "id": "e4",
+   "businessId": "b2",
+   "flow": "out",
+   "amount": 999999999,
+   "date": "2026-07-05",
+   "category": "pr.mortgage",
+   "title": "=SUM(A1:A9)",
+   "note": "@note",
+   "createdAt": 4,
+   "updatedAt": 9
+  }
+ ],
+ "settings": {
+  "onboarded": true,
+  "setAsidePct": 35,
+  "haptics": false,
+  "lastBusinessId": "b2"
+ }
+}

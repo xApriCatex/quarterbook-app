@@ -7,7 +7,7 @@ import { Notices } from '@/components/notices';
 import { Body, Button, Card, H2, MoneyLine, Muted, Screen, useBigText } from '@/components/ui';
 import { KIND_NAME } from '@/lib/categories';
 import { fmtMoney } from '@/lib/money';
-import { setAside, totals } from '@/lib/model';
+import { quarterCards, setAside, totals } from '@/lib/model';
 import { activeBusinesses, useData } from '@/lib/store';
 import { daysBetween, fmtDate, fmtRange, inDays, nextUpdate, quarterOf, taxYearLabel, taxYearOf, taxYearRange, today } from '@/lib/taxyear';
 import { F, NUM, themed, useC } from '@/theme';
@@ -21,6 +21,7 @@ export default function Quarter() {
   if (!d.settings.onboarded || d.businesses.length === 0) return <Redirect href="/welcome" />;
 
   const businesses = activeBusinesses(d);
+  const cards = quarterCards(d, t);
   const year = taxYearOf(t);
   const yr = taxYearRange(year);
   const q = quarterOf(t);
@@ -48,14 +49,14 @@ export default function Quarter() {
         {next.end < t ? <Muted>That quarter has ended. Your figures are ready in Export.</Muted> : null}
       </Card>
 
-      {businesses.map(b => {
+      {cards.map(({ business: b, retired }) => {
         const y = totals(d.entries, yr.start, t, b.id);
         const qt = totals(d.entries, q.start, q.end, b.id);
         return (
           <Card key={b.id}>
             <View style={{ gap: 0 }}>
               <H2>{b.name}</H2>
-              <Muted>{KIND_NAME[b.kind]}</Muted>
+              <Muted>{KIND_NAME[b.kind]}{retired ? ' · not in use' : ''}</Muted>
             </View>
             <Text style={st.section}>This tax year so far</Text>
             <MoneyLine label="Money in" pence={y.in} sign="in" />

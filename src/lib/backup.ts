@@ -23,5 +23,9 @@ export function fromBackup(text: string): Data {
   if (bad) {
     throw new Error(`That backup is damaged: ${bad} ${bad === 1 ? 'record' : 'records'} in it can't be read, so it wasn't restored. Nothing was changed.`);
   }
+  if (data.businesses.length && data.businesses.every(b => b.archived)) {
+    // Restored as it is, there would be nothing to add new entries to and no way back from the Add screen.
+    throw new Error("Every income source in that backup is marked as not in use, so it wasn't restored. Nothing was changed.");
+  }
   return { ...data, settings: { ...data.settings, onboarded: true } };
 }
