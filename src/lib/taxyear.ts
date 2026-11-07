@@ -12,6 +12,18 @@ export function today(now = new Date()): string {
   return ymd(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }
 
+// The phone's date picker speaks in Date objects; these two are the only crossing points.
+/** Picker value for a stored day: that day at 12:00 local time, so no DST shift or time-zone change can move it a day. */
+export function toPickerDate(date: string): Date {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d, 12); // JS months count from 0
+}
+
+/** The calendar day the user picked (local time), as YYYY-MM-DD. */
+export function fromPickerDate(t: Date): string {
+  return ymd(t.getFullYear(), t.getMonth() + 1, t.getDate()); // JS months count from 0
+}
+
 export function addDays(date: string, n: number): string {
   const [y, m, d] = date.split('-').map(Number);
   const t = new Date(Date.UTC(y, m - 1, d + n));

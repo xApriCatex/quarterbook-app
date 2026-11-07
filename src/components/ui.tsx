@@ -1,6 +1,6 @@
 // Shared building blocks. Text grows with the phone's text size (Dynamic Type); buttons grow with it.
 import * as Haptics from 'expo-haptics';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import {
   Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, type TextProps, useWindowDimensions, View,
   type ViewStyle,
@@ -69,9 +69,16 @@ type BtnProps = { label: string; onPress: () => void; kind?: 'primary' | 'quiet'
 export function Button({ label, onPress, kind = 'primary', big, hint, disabled }: BtnProps) {
   const st = useSt();
   const c = useC();
+  const last = useRef(0);
   return (
     <Pressable
-      onPress={() => { if (disabled) return; tap(); onPress(); }}
+      onPress={() => {
+        // One action per tap burst: a double tap on Save must not make two records.
+        const now = Date.now();
+        if (disabled || now - last.current < 700) return;
+        last.current = now;
+        tap(); onPress();
+      }}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}

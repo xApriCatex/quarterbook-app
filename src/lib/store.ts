@@ -55,7 +55,14 @@ export function dismissProblem() {
 }
 
 // ---- businesses ----
+/** Names are compared the way a person reads them: case and extra spaces don't make a new one. */
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+
 export function saveBusiness(b: Partial<Business> & { name: string; kind: BusinessKind }): Business {
+  b = { ...b, name: b.name.trim().replace(/\s+/g, ' ') };
+  if (!b.name) throw new Error('Give the income source a name.');
+  const twin = data.businesses.find(x => x.id !== b.id && sameName(x.name, b.name));
+  if (twin) throw new Error(`You already have an income source called ${twin.name}${twin.archived ? ' (not in use; you can use it again from this screen)' : ''}.`);
   const existing = b.id ? data.businesses.find(x => x.id === b.id) : undefined;
   const next: Business = existing
     ? { ...existing, ...b }
