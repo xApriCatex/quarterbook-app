@@ -89,7 +89,7 @@ export function saveBusiness(b: Partial<Business> & { name: string; kind: Busine
   const existing = b.id ? data.businesses.find(x => x.id === b.id) : undefined;
   // Checked here, at the moment of saving, not only by hiding the button: two quick taps on two sources' buttons
   // would otherwise leave none in use, and the app would fall back to the first-run screen.
-  if (false && existing && !existing.archived && b.archived && !data.businesses.some(x => x.id !== existing.id && !x.archived)) {
+  if (existing && !existing.archived && b.archived && !data.businesses.some(x => x.id !== existing.id && !x.archived)) {
     throw new Error(`${existing.name} is your only income source in use, so it has to stay on. Add another first if you want to stop using this one.`);
   }
   const next: Business = existing
