@@ -97,3 +97,27 @@ describe('rule 6: no promise the phone can break', () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe('rule 40v: every state a screen reader hears is also on the web', () => {
+  // The web build ignores accessibilityState, so each state needs its aria-* twin on the same element.
+  // A radio's "selected" is spoken from aria-checked there (aria-selected is not valid on a radio).
+  const twin: Record<string, RegExp> = {
+    selected: /aria-(checked|selected)=/, disabled: /aria-disabled=/, checked: /aria-checked=/,
+    expanded: /aria-expanded=/, busy: /aria-busy=/,
+  };
+  it('accessibilityState always comes with aria-*', () => {
+    const files = (d: string): string[] => readdirSync(d).flatMap(f => {
+      const p = join(d, f);
+      return statSync(p).isDirectory() ? (f === '__tests__' ? [] : files(p)) : /\.tsx$/.test(f) ? [p] : [];
+    });
+    const missing: string[] = [];
+    for (const p of files(join(__dirname, '..', '..'))) {
+      const src = readFileSync(p, 'utf8');
+      for (const m of src.matchAll(/accessibilityState=\{\{([^}]*)\}\}/g)) {
+        const near = src.slice(Math.max(0, m.index! - 400), m.index! + 400); // the same JSX element
+        for (const key of m[1].match(/\w+(?=\s*:)/g) ?? []) if (twin[key] && !twin[key].test(near)) missing.push(`${p.split(/[\/]src[\/]/)[1]}: ${key}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});
