@@ -8,7 +8,7 @@ import { CATEGORIES, category, categoriesFor, defaultCategory } from '../categor
 import { allEntries, packGroups, quarterPack, userText } from '../csv';
 import { fmtMoney, fmtSigned, MAX_TEXT, padDisplay, penceToText, plain, press, textToPence } from '../money';
 import {
-  type Business, checkData, cleanSettings, type Data, DEFAULT_SETTINGS, type Entry, isRealDate, MAX_PENCE, quarterTotals, setAside,
+  type Business, checkData, cleanSettings, type Data, DEFAULT_SETTINGS, type Entry, isRealDate, MAX_PENCE, quarterCards, quarterTotals, setAside,
   taxYearsWithData, totals,
 } from '../model';
 import {
@@ -310,6 +310,7 @@ describe('backup', () => {
     ['damaged-fields-backup.json', '2 records in it'],
     ['orphan-entry-backup.json', '1 record in it'],
     ['newer-version-backup.json', 'newer Quarterbook'],
+    ['all-retired-backup.json', 'marked as not in use'],
   ])('%s is refused in plain words', (file, words) => {
     expect(() => fromBackup(fixture(file))).toThrow(words);
     expect(() => fromBackup(fixture(file))).toThrow('Nothing was changed');
@@ -335,5 +336,19 @@ describe('checking stored records', () => {
   test('settings outside the range go back to their defaults', () => {
     expect(cleanSettings({ setAsidePct: 101 }).setAsidePct).toBe(25);
     expect(cleanSettings(null)).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('Quarter screen cards', () => {
+  test('a source no longer in use gets a card while it has money this tax year, so the cards add up to set-aside', () => {
+    const d: Data = {
+      businesses: [B('b1', 'self'), B('b2', 'property', { archived: true }), B('b3', 'self', { archived: true })],
+      entries: [entry({ businessId: 'b1', date: '2026-05-01' }), entry({ id: 'r', businessId: 'b2', flow: 'in', category: 'pr.rent', date: '2026-06-01' }),
+        entry({ id: 'old', businessId: 'b3', date: '2026-03-01' })],
+      settings: DEFAULT_SETTINGS,
+    };
+    expect(quarterCards(d, '2026-11-07').map(c => [c.business.id, c.retired])).toEqual([['b1', false], ['b2', true]]);
+    // b3's only money was last tax year: no card, and set-aside doesn't count it either
+    expect(setAside(d.entries, d.businesses, 2026, 25)).toBe(setAside(d.entries, d.businesses.slice(0, 2), 2026, 25));
   });
 });
