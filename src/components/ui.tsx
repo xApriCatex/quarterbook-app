@@ -75,7 +75,7 @@ export function Button({ label, onPress, kind = 'primary', big, hint, disabled }
       onPress={() => {
         // One action per tap burst: a double tap on Save must not make two records.
         const now = Date.now();
-        if (disabled || now - last.current < 700) return;
+        if (disabled || now - last.current < 450) return; // a double tap is under ~350 ms
         last.current = now;
         tap(); onPress();
       }}

@@ -31,3 +31,7 @@ Tell Claude what looked wrong or felt slow (a screenshot helps).
 - [ ] A full phone: with the iPhone storage nearly full, add an entry. It either saves or says "Couldn't save ... no room left"; it never says Saved and then loses the entry after the app is closed.
 - [ ] Mortgage interest: on a rental, add a cost as "Mortgage interest (homes)". The Quarter screen leaves it out of money out and says why; the property quarter pack has it in box 44 with the explanation line.
 - [ ] Year-end dates (change the iPhone date in Settings > General > Date & Time, then set it back): on 20 April, the Quarter screen shows Q4 due 7 May and Export opens on the year just ended, with the new year one tap away.
+- [ ] Left open over midnight: open the Quarter screen at 23:58, lock the phone, unlock after midnight. "Today" on an entry from before now says "Yesterday", and on the night of 5 July (or any 5th that ends a quarter) the quarter line moves on by itself. Leave the app in the background overnight and open it in the morning: the dates are right without closing the app.
+- [ ] Double tap: type an amount and tap Save twice fast as the sheet slides down. Exactly one new entry appears.
+- [ ] iOS 26 glass: the tab bar and the Settings, Income sources and Privacy headers look right in light and dark (the web preview cannot show glass).
+- [ ] Settings > Privacy policy opens and reads correctly with no internet.
