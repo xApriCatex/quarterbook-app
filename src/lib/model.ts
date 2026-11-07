@@ -1,6 +1,6 @@
 // The records and the rules that turn them into totals. Pure functions only, so they can be tested on Windows.
 import { type BusinessKind, category, type Flow } from './categories';
-import { addDays, exportYear, quarters, taxYearOf, taxYearRange } from './taxyear';
+import { addDays, exportYear, quarterOf, quarters, taxYearOf, taxYearRange } from './taxyear';
 
 export type Business = { id: string; name: string; kind: BusinessKind; archived: boolean; sort: number; createdAt: number };
 
@@ -68,8 +68,9 @@ export function quarterCards(d: Data, todayDate: string): { business: Business; 
     .map(b => ({ business: b, retired: b.archived }));
 }
 
-export function setAside(entries: Entry[], businesses: Business[], taxYear: number, pct: number): number {
-  const { start, end } = taxYearRange(taxYear);
+export function setAside(entries: Entry[], businesses: Business[], taxYear: number, pct: number, upTo?: string): number {
+  const { start, end: yearEnd } = taxYearRange(taxYear);
+  const end = upTo && upTo < yearEnd ? upTo : yearEnd; // the home screen stops at today, like its year-to-date cards
   const groups = [...businesses.filter(b => b.kind === 'self').map(b => [b.id]), businesses.filter(b => b.kind === 'property').map(b => b.id)];
   const profit = groups.reduce((sum, ids) => sum + (ids.length ? Math.max(0, totals(entries, start, end, ids).profit) : 0), 0);
   return Math.round((profit * pct) / 100);
@@ -83,6 +84,22 @@ export function quarterTotals(entries: Entry[], businessId: string | string[], t
     quarter: totals(entries, q.start, q.end, businessId),
     toDate: totals(entries, qs[0].start, q.end, businessId),
   }));
+}
+
+/**
+ * Every figure on the home screen, over one date window: the start of this tax year (or quarter) up to today. A future-dated
+ * entry counts nowhere until its day comes, so the cards and the set-aside always add up the same way (rule 41k).
+ */
+export function homeFigures(d: Data, todayDate: string) {
+  const year = taxYearOf(todayDate);
+  const yr = taxYearRange(year);
+  const q = quarterOf(todayDate);
+  const cards = quarterCards(d, todayDate).map(c => ({
+    ...c,
+    year: totals(d.entries, yr.start, todayDate, c.business.id),
+    quarter: totals(d.entries, q.start, todayDate, c.business.id),
+  }));
+  return { year, q, cards, aside: setAside(d.entries, d.businesses, year, d.settings.setAsidePct, todayDate) };
 }
 
 export type Suggestion = { title: string; category: string; flow: Flow; businessId: string };

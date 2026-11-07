@@ -18,7 +18,11 @@ export default function Entries() {
   const st = useSt();
   const t = useToday(); // re-checked at midnight and on return to the app
   const businesses = activeBusinesses(d);
-  const [filter, setFilter] = useState<string | null>(null);
+  const [chosen, setFilter] = useState<string | null>(null);
+  const many = d.businesses.length > 1;
+  // Re-checked on every draw (rule 41j): a restore can remove the chosen source, and with one source the chips are hidden,
+  // so a stale filter would leave an empty list with no way to clear it.
+  const filter = many && chosen && businesses.some(b => b.id === chosen) ? chosen : null;
 
   const sections = useMemo(() => {
     const out: { title: string; inP: number; outP: number; data: Entry[] }[] = [];
@@ -33,7 +37,6 @@ export default function Entries() {
     return out;
   }, [d.entries, filter]);
 
-  const many = d.businesses.length > 1;
   return (
     <SafeAreaView style={st.screen} edges={['top', 'left', 'right']}>
       <SectionList

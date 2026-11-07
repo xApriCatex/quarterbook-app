@@ -21,7 +21,7 @@ export default function Settings() {
     try {
       const text = await pickText();
       if (text === null) return; // cancelled; an empty file goes on to be refused in words
-      const next = fromBackup(text);
+      const next = fromBackup(text, today());
       if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Quarterbook now (${n} entries).`, 'Restore')) {
         if (attempt(() => replaceAllData(next), "Couldn't restore")) notify('Restored', `${next.entries.length} entries are back.`);
       }

@@ -4,7 +4,22 @@ import * as SQLite from 'expo-sqlite';
 import { type Business, checkData, type Data, type Entry } from './model';
 import { fromRow, TABLES, type TableName, toRow } from './tables';
 
-const db = SQLite.openDatabaseSync('quarterbook.db');
+// Opened on the first read, not when this file loads: an open or upgrade that fails then reaches the store's guarded read,
+// which shows the "couldn't open your saved records" bar and refuses saves, instead of crashing the app at launch.
+let handle: SQLite.SQLiteDatabase | null = null;
+function open(): SQLite.SQLiteDatabase {
+  if (handle) return handle;
+  const d = SQLite.openDatabaseSync('quarterbook.db');
+  const v = d.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
+  for (let i = v; i < MIGRATIONS.length; i++) {
+    d.withTransactionSync(() => {
+      d.execSync(MIGRATIONS[i]);
+      d.execSync(`PRAGMA user_version = ${i + 1}`);
+    });
+  }
+  handle = d; // kept only once fully upgraded, so Try again opens and upgrades afresh
+  return d;
+}
 
 // Each step runs once, in order; never edit an old step, add a new one.
 const MIGRATIONS = [
@@ -17,20 +32,12 @@ const MIGRATIONS = [
    CREATE TABLE setting (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
 ];
 
-const v = db.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
-for (let i = v; i < MIGRATIONS.length; i++) {
-  db.withTransactionSync(() => {
-    db.execSync(MIGRATIONS[i]);
-    db.execSync(`PRAGMA user_version = ${i + 1}`);
-  });
-}
-
-const all = <T>(t: TableName) => db.getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r));
+const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r));
 
 export function loadAll(): Data {
   const settings: Record<string, unknown> = {};
   let unparsed = 0;
-  for (const r of db.getAllSync<{ key: string; value: string }>('SELECT * FROM setting')) {
+  for (const r of open().getAllSync<{ key: string; value: string }>('SELECT * FROM setting')) {
     try { settings[r.key] = JSON.parse(r.value); } catch { unparsed++; } // a damaged value falls back to the default, and is counted
   }
   // Rows that don't make sense (a damaged file) are left in the database but kept out of the screens.
@@ -47,22 +54,23 @@ export function loadProblem(): number {
 
 export function put(t: TableName, obj: { id: string }) {
   const cols = TABLES[t].map(c => c[1]);
-  db.runSync(
+  open().runSync(
     `INSERT OR REPLACE INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
     toRow(t, obj as Record<string, unknown>) as SQLite.SQLiteBindValue[],
   );
 }
 
 export function del(t: TableName, id: string) {
-  db.runSync(`DELETE FROM ${t} WHERE id = ?`, id);
+  open().runSync(`DELETE FROM ${t} WHERE id = ?`, id);
 }
 
 export function putSetting(key: string, value: unknown) {
-  db.runSync('INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)', key, JSON.stringify(value));
+  open().runSync('INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)', key, JSON.stringify(value));
 }
 
 /** Replace everything (restore from a backup file, or delete all data with an empty set). */
 export function replaceAll(d: Data) {
+  const db = open();
   db.withTransactionSync(() => {
     for (const t of Object.keys(TABLES) as TableName[]) db.runSync(`DELETE FROM ${t}`);
     db.runSync('DELETE FROM setting');

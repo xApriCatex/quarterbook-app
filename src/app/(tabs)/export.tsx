@@ -21,7 +21,9 @@ export default function Export() {
   const t = useToday(); // re-checked at midnight and on return to the app
   const years = taxYearsWithData(d.entries, t);
   // Until the last update of a tax year is sent (up to 7 May), that year is the one most people are here for.
-  const [year, setYear] = useState(exportYear(t));
+  const [chosen, setYear] = useState(exportYear(t));
+  // Re-checked on every draw (rule 41j): after a restore the chosen year may hold nothing, and with one year the chips are hidden.
+  const year = years.includes(chosen) ? chosen : exportYear(t);
   const label = taxYearLabel(year);
   const yr = taxYearRange(year);
 

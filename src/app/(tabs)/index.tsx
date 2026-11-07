@@ -7,9 +7,9 @@ import { Notices } from '@/components/notices';
 import { Body, Button, Card, H2, MoneyLine, Muted, Screen, useBigText } from '@/components/ui';
 import { KIND_NAME } from '@/lib/categories';
 import { fmtMoney } from '@/lib/money';
-import { quarterCards, setAside, totals } from '@/lib/model';
+import { homeFigures } from '@/lib/model';
 import { activeBusinesses, useData } from '@/lib/store';
-import { daysBetween, fmtDate, fmtRange, inDays, nextUpdate, quarterOf, taxYearLabel, taxYearOf, taxYearRange } from '@/lib/taxyear';
+import { daysBetween, fmtDate, fmtRange, inDays, nextUpdate, taxYearLabel } from '@/lib/taxyear';
 import { useToday } from '@/lib/clock';
 import { F, NUM, themed, useC } from '@/theme';
 
@@ -22,13 +22,9 @@ export default function Quarter() {
   if (!d.settings.onboarded || d.businesses.length === 0) return <Redirect href="/welcome" />;
 
   const businesses = activeBusinesses(d);
-  const cards = quarterCards(d, t);
-  const year = taxYearOf(t);
-  const yr = taxYearRange(year);
-  const q = quarterOf(t);
+  const { year, q, cards, aside } = homeFigures(d, t); // one date window for every figure: this tax year up to today
   const next = nextUpdate(t);
   const days = daysBetween(t, next.due);
-  const aside = setAside(d.entries, d.businesses, year, d.settings.setAsidePct); // archived sources still earned this year
   const recent = d.entries.slice(0, 5);
 
   return (
@@ -50,9 +46,7 @@ export default function Quarter() {
         {next.end < t ? <Muted>That quarter has ended. Your figures are ready in Export.</Muted> : null}
       </Card>
 
-      {cards.map(({ business: b, retired }) => {
-        const y = totals(d.entries, yr.start, t, b.id);
-        const qt = totals(d.entries, q.start, q.end, b.id);
+      {cards.map(({ business: b, retired, year: y, quarter: qt }) => {
         return (
           <Card key={b.id}>
             <View style={{ gap: 0 }}>

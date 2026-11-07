@@ -8,7 +8,7 @@ import { CATEGORIES, category, categoriesFor, defaultCategory } from '../categor
 import { allEntries, packGroups, quarterPack, userText } from '../csv';
 import { fmtMoney, fmtSigned, MAX_TEXT, padDisplay, penceToText, plain, press, textToPence } from '../money';
 import {
-  type Business, checkData, cleanSettings, type Data, DEFAULT_SETTINGS, type Entry, isRealDate, MAX_PENCE, quarterCards, quarterTotals, setAside,
+  type Business, checkData, cleanSettings, type Data, DEFAULT_SETTINGS, type Entry, homeFigures, isRealDate, MAX_PENCE, quarterCards, quarterTotals, setAside,
   taxYearsWithData, totals,
 } from '../model';
 import {
@@ -350,5 +350,26 @@ describe('Quarter screen cards', () => {
     expect(quarterCards(d, '2026-11-07').map(c => [c.business.id, c.retired])).toEqual([['b1', false], ['b2', true]]);
     // b3's only money was last tax year: no card, and set-aside doesn't count it either
     expect(setAside(d.entries, d.businesses, 2026, 25)).toBe(setAside(d.entries, d.businesses.slice(0, 2), 2026, 25));
+  });
+});
+
+describe("rule 41k: one date window for every home figure, and restore keeps entry's date rule", () => {
+  const d: Data = {
+    businesses: [B('b1', 'self')],
+    entries: [entry({ flow: 'in', category: 'se.turnover', amount: 100000, date: '2026-11-01' }),
+      entry({ flow: 'in', category: 'se.turnover', amount: 500000, date: '2026-12-01' })], // dated ahead, same quarter and year
+    settings: DEFAULT_SETTINGS,
+  };
+  test('a future-dated entry counts in neither the cards nor the set-aside until its day', () => {
+    const h = homeFigures(d, '2026-11-07');
+    expect(h.cards[0].year.in).toBe(100000);
+    expect(h.cards[0].quarter.in).toBe(100000);
+    expect(h.aside).toBe(25000); // 25% of the £1,000 the cards show, not of £6,000
+    expect(homeFigures(d, '2026-12-01').aside).toBe(150000); // and it counts once its day comes
+  });
+  test("a backup with an entry dated after today is refused in plain words, like the Add screen's date picker", () => {
+    const text = toBackup(d);
+    expect(() => fromBackup(text, '2026-11-07')).toThrow(/1 entry dated after today.*Nothing was changed/);
+    expect(fromBackup(text, '2026-12-01').entries.length).toBe(2);
   });
 });
