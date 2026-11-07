@@ -7,18 +7,11 @@ import { notify } from '@/components/confirm';
 import { Body, Button, Card, Chip, Chips, H2, Muted, Screen, Title } from '@/components/ui';
 import { toBackup } from '@/lib/backup';
 import { KIND_NAME } from '@/lib/categories';
-import { allEntries, quarterPack } from '@/lib/csv';
-import { type Business, type Data, taxYearsWithData, totals } from '@/lib/model';
+import { allEntries, packGroups, quarterPack } from '@/lib/csv';
+import { taxYearsWithData, totals } from '@/lib/model';
 import { shareText } from '@/lib/share';
-import { activeBusinesses, getData, useData } from '@/lib/store';
-import { taxYearLabel, taxYearOf, taxYearRange, today } from '@/lib/taxyear';
-
-/** One pack per HMRC business: each self-employed trade on its own, all UK lets together. */
-function packs(d: Data): Business[][] {
-  const active = activeBusinesses(d);
-  const lets = active.filter(b => b.kind === 'property');
-  return [...active.filter(b => b.kind === 'self').map(b => [b]), ...(lets.length ? [lets] : [])];
-}
+import { getData, useData } from '@/lib/store';
+import { exportYear, taxYearLabel, taxYearRange, today } from '@/lib/taxyear';
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'business';
 
@@ -26,7 +19,8 @@ export default function Export() {
   const d = useData();
   const t = today();
   const years = taxYearsWithData(d.entries, t);
-  const [year, setYear] = useState(taxYearOf(t));
+  // Until the last update of a tax year is sent (up to 7 May), that year is the one most people are here for.
+  const [year, setYear] = useState(exportYear(t));
   const label = taxYearLabel(year);
   const yr = taxYearRange(year);
 
@@ -41,14 +35,14 @@ export default function Export() {
         <Chips>{years.map(y => <Chip key={y} label={taxYearLabel(y)} on={y === year} onPress={() => setYear(y)} />)}</Chips>
       ) : <Muted>Tax year {label}</Muted>}
 
-      {packs(d).map(bs => {
+      {packGroups(d, year).map(bs => {
         const n = totals(d.entries, yr.start, yr.end, bs.map(b => b.id)).count;
         const property = bs[0].kind === 'property';
         const name = property ? 'UK property' : bs[0].name;
         return (
           <Card key={bs[0].id}>
             <H2>{name}</H2>
-            <Muted>{property ? bs.map(b => b.name).join(', ') : KIND_NAME.self} · {n} {n === 1 ? 'entry' : 'entries'} in {label}</Muted>
+            <Muted>{property ? bs.map(b => b.name).join(', ') : KIND_NAME.self}{bs.every(b => b.archived) ? ' · not in use' : ''} · {n} {n === 1 ? 'entry' : 'entries'} in {label}</Muted>
             {property ? <Muted>HMRC counts all your UK lets as one property business, so they share one update.</Muted> : null}
             <Button label="Share quarter pack" onPress={() => share(quarterPack(getData(), bs, year), `${safe(name)}-quarter-pack-${label}.csv`)}
               hint="A spreadsheet with each HMRC category, quarter by quarter and year to date" />

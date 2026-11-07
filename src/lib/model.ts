@@ -1,6 +1,6 @@
 // The records and the rules that turn them into totals. Pure functions only, so they can be tested on Windows.
 import { type BusinessKind, category, type Flow } from './categories';
-import { quarters, taxYearOf, taxYearRange } from './taxyear';
+import { addDays, quarters, taxYearOf, taxYearRange } from './taxyear';
 
 export type Business = { id: string; name: string; kind: BusinessKind; archived: boolean; sort: number; createdAt: number };
 
@@ -29,11 +29,15 @@ export function newId(): string {
 /** Newest first; same day, most recently added first. */
 export const byNewest = (a: Entry, b: Entry) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1);
 
-export type Totals = { in: number; out: number; disallowed: number; profit: number; byCategory: Record<string, number>; count: number };
+/** `out` is allowable expenses only; `disallowed` (client entertaining) and `credit` (homes' mortgage interest) are kept out of profit. */
+export type Totals = { in: number; out: number; disallowed: number; credit: number; profit: number; byCategory: Record<string, number>; count: number };
 
-/** Adds up entries between two dates (inclusive). Money HMRC won't allow (client entertaining) is kept out of profit. */
+/**
+ * Adds up entries between two dates (inclusive). Money HMRC won't allow (client entertaining) is kept out of profit, and so is
+ * mortgage interest on homes, which HMRC doesn't deduct (it gives a 20% tax credit instead, from box 44).
+ */
 export function totals(entries: Entry[], from: string, to: string, businessId?: string | string[]): Totals {
-  const t: Totals = { in: 0, out: 0, disallowed: 0, profit: 0, byCategory: {}, count: 0 };
+  const t: Totals = { in: 0, out: 0, disallowed: 0, credit: 0, profit: 0, byCategory: {}, count: 0 };
   const ids = businessId === undefined ? null : new Set(Array.isArray(businessId) ? businessId : [businessId]);
   for (const e of entries) {
     if (e.date < from || e.date > to || (ids && !ids.has(e.businessId))) continue;
@@ -41,16 +45,22 @@ export function totals(entries: Entry[], from: string, to: string, businessId?: 
     t.byCategory[e.category] = (t.byCategory[e.category] ?? 0) + e.amount;
     if (e.flow === 'in') t.in += e.amount;
     else if (category(e.category)?.disallowable) t.disallowed += e.amount;
+    else if (category(e.category)?.credit) t.credit += e.amount;
     else t.out += e.amount;
   }
   t.profit = t.in - t.out;
   return t;
 }
 
-/** What to put aside: the chosen share of profit so far this tax year, across all businesses (a loss counts as nothing). */
+/**
+ * What to put aside: the chosen share of profit so far this tax year (a loss counts as nothing). Pass every business,
+ * archived ones too: a source you stopped using still made its profit this year. Each trade stands alone, but all UK lets
+ * are one property business for HMRC, so a loss on one flat reduces the profit on another.
+ */
 export function setAside(entries: Entry[], businesses: Business[], taxYear: number, pct: number): number {
   const { start, end } = taxYearRange(taxYear);
-  const profit = businesses.reduce((sum, b) => sum + Math.max(0, totals(entries, start, end, b.id).profit), 0);
+  const groups = [...businesses.filter(b => b.kind === 'self').map(b => [b.id]), businesses.filter(b => b.kind === 'property').map(b => b.id)];
+  const profit = groups.reduce((sum, ids) => sum + (ids.length ? Math.max(0, totals(entries, start, end, ids).profit) : 0), 0);
   return Math.round((profit * pct) / 100);
 }
 
@@ -100,4 +110,65 @@ export function taxYearsWithData(entries: Entry[], todayDate: string): number[] 
   const ys = new Set(entries.map(e => taxYearOf(e.date)));
   ys.add(taxYearOf(todayDate));
   return [...ys].sort((a, b) => b - a);
+}
+
+// ---- checking records read from storage or a backup file ----
+// Every screen assumes these shapes (a real date, a known category, whole pence), so anything else is caught on the way in.
+
+export const MAX_PENCE = 999_999_999; // £9,999,999.99, the most the number pad can type
+
+const isText = (v: unknown): v is string => typeof v === 'string';
+const isTime = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+
+/** A real calendar date written YYYY-MM-DD (so 2026-02-30 and 2026-13-01 are refused). */
+export function isRealDate(v: unknown): v is string {
+  return isText(v) && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '1900-01-01' && v <= '2999-12-31' && addDays(v, 0) === v;
+}
+
+export function isBusiness(b: unknown): b is Business {
+  const o = b as Record<string, unknown>;
+  return !!o && typeof o === 'object' && isText(o.id) && !!o.id && isText(o.name) && !!o.name.trim()
+    && (o.kind === 'self' || o.kind === 'property') && typeof o.archived === 'boolean' && isTime(o.sort) && isTime(o.createdAt);
+}
+
+export function isEntry(e: unknown, kinds: Map<string, BusinessKind>): e is Entry {
+  const o = e as Record<string, unknown>;
+  if (!o || typeof o !== 'object' || !isText(o.id) || !o.id || !isText(o.businessId)) return false;
+  const kind = kinds.get(o.businessId);
+  const c = isText(o.category) ? category(o.category) : undefined;
+  return !!kind && (o.flow === 'in' || o.flow === 'out') && Number.isInteger(o.amount) && (o.amount as number) > 0
+    && (o.amount as number) <= MAX_PENCE && isRealDate(o.date) && !!c && c.kind === kind && c.flow === o.flow
+    && isText(o.title) && isText(o.note) && isTime(o.createdAt) && isTime(o.updatedAt);
+}
+
+/** Settings with anything odd put back to its default. */
+export function cleanSettings(s: unknown): Settings {
+  const o = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
+  const pct = o.setAsidePct;
+  return {
+    onboarded: typeof o.onboarded === 'boolean' ? o.onboarded : DEFAULT_SETTINGS.onboarded,
+    setAsidePct: typeof pct === 'number' && Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct : DEFAULT_SETTINGS.setAsidePct,
+    haptics: typeof o.haptics === 'boolean' ? o.haptics : DEFAULT_SETTINGS.haptics,
+    lastBusinessId: isText(o.lastBusinessId) ? o.lastBusinessId : null,
+  };
+}
+
+/** Splits what was read into the records the app can use and a count of the ones it can't. Duplicate ids keep the first. */
+export function checkData(raw: unknown): { data: Data; bad: number } {
+  const o = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  let bad = 0;
+  const seen = new Set<string>();
+  const keep = <T extends { id: string }>(list: unknown, ok: (x: unknown) => x is T): T[] => {
+    if (list === undefined) return [];
+    if (!Array.isArray(list)) { bad++; return []; }
+    const out: T[] = [];
+    for (const x of list) {
+      if (ok(x) && !seen.has(x.id)) { seen.add(x.id); out.push(x); } else bad++;
+    }
+    return out;
+  };
+  const businesses = keep(o.businesses, isBusiness);
+  const kinds = new Map(businesses.map(b => [b.id, b.kind]));
+  const entries = keep(o.entries, (e): e is Entry => isEntry(e, kinds));
+  return { data: { businesses, entries, settings: cleanSettings(o.settings) }, bad };
 }

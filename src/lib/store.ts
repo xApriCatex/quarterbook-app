@@ -5,6 +5,14 @@ import type { BusinessKind } from './categories';
 import * as db from './db';
 import { type Business, byNewest, type Data, DEFAULT_SETTINGS, type Entry, newId, type Settings } from './model';
 
+/** Plain words for a save that didn't happen (a full phone, mostly). Nothing in memory changes when a save fails. */
+export const SAVE_FAILED = "Couldn't save: there may be no room left on this phone. Nothing was changed. Free up some space and try again.";
+
+/** Runs a storage step; any failure comes back as one plain-English message, before the screens change. */
+function store<T>(step: () => T): T {
+  try { return step(); } catch (e) { console.warn('storage', e); throw new Error(SAVE_FAILED); }
+}
+
 let data: Data = db.loadAll();
 data = { ...data, entries: [...data.entries].sort(byNewest), businesses: [...data.businesses].sort((a, b) => a.sort - b.sort) };
 const listeners = new Set<() => void>();
@@ -27,13 +35,16 @@ export function getData(): Data {
   return data;
 }
 
+/** How many saved records couldn't be read when the app opened; a copy was kept, nothing was overwritten. */
+export const unreadableAtStart = () => db.loadProblem();
+
 // ---- businesses ----
 export function saveBusiness(b: Partial<Business> & { name: string; kind: BusinessKind }): Business {
   const existing = b.id ? data.businesses.find(x => x.id === b.id) : undefined;
   const next: Business = existing
     ? { ...existing, ...b }
     : { id: newId(), name: b.name, kind: b.kind, archived: false, sort: data.businesses.length, createdAt: Date.now() };
-  db.put('business', next);
+  store(() => db.put('business', next));
   commit({ businesses: [...data.businesses.filter(x => x.id !== next.id), next].sort((x, y) => x.sort - y.sort) });
   return next;
 }
@@ -47,9 +58,10 @@ export function saveEntry(input: EntryInput, id?: string): Entry {
   const now = Date.now();
   const existing = id ? data.entries.find(e => e.id === id) : undefined;
   const e: Entry = existing ? { ...existing, ...input, updatedAt: now } : { ...input, id: newId(), createdAt: now, updatedAt: now };
-  db.put('entry', e);
+  store(() => db.put('entry', e));
   commit({ entries: [...data.entries.filter(x => x.id !== e.id), e].sort(byNewest) });
-  if (data.settings.lastBusinessId !== e.businessId) setSetting('lastBusinessId', e.businessId);
+  // Only a convenience (which source the next entry starts on): the entry itself is already safe.
+  if (data.settings.lastBusinessId !== e.businessId) { try { setSetting('lastBusinessId', e.businessId); } catch { /* fine */ } }
   return e;
 }
 
@@ -59,7 +71,7 @@ let flash: { text: string; at: number } | null = null;
 export function removeEntry(id: string) {
   const entry = data.entries.find(x => x.id === id);
   if (!entry) return;
-  db.del('entry', id);
+  store(() => db.del('entry', id));
   lastDeleted = { entry, at: Date.now() };
   flash = null;
   commit({ entries: data.entries.filter(x => x.id !== id) });
@@ -73,8 +85,8 @@ export function recentlyDeleted(now: number, withinMs = 8000) {
 export function undoDelete() {
   if (!lastDeleted) return;
   const { entry } = lastDeleted;
+  store(() => db.put('entry', entry));
   lastDeleted = null;
-  db.put('entry', entry);
   commit({ entries: [...data.entries, entry].sort(byNewest) });
 }
 
@@ -91,13 +103,14 @@ export function lastFlash(now: number, withinMs = 5000) {
 
 // ---- settings ----
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
-  db.putSetting(key, value);
+  store(() => db.putSetting(key, value));
   commit({ settings: { ...data.settings, [key]: value } });
 }
 
 // ---- the whole book ----
+/** Replaces the whole book. If storage refuses, it throws and nothing (records or settings) has changed. */
 export function replaceAllData(next: Data) {
-  db.replaceAll(next);
+  store(() => db.replaceAll(next));
   commit({ ...next, entries: [...next.entries].sort(byNewest), businesses: [...next.businesses].sort((a, b) => a.sort - b.sort) });
 }
 

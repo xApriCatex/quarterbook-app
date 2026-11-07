@@ -14,6 +14,7 @@ export type Category = {
   box: string;
   mtd: string;
   disallowable?: boolean; // HMRC doesn't let this reduce your tax
+  credit?: boolean; // not taken off profit: HMRC gives 20% of it back as a tax credit instead (homes' mortgage interest)
 };
 
 export const CATEGORIES: Category[] = [
@@ -42,7 +43,7 @@ export const CATEGORIES: Category[] = [
   // UK property: money out
   { code: 'pr.premises', kind: 'property', flow: 'out', name: 'Insurance, ground rent and rates', hint: 'Landlord insurance, service charges, council tax when empty', box: '24', mtd: 'expenses.premisesRunningCosts' },
   { code: 'pr.repairs', kind: 'property', flow: 'out', name: 'Repairs and maintenance', hint: 'Fixing the property, safety certificates', box: '25', mtd: 'expenses.repairsAndMaintenance' },
-  { code: 'pr.mortgage', kind: 'property', flow: 'out', name: 'Mortgage interest (homes)', hint: 'Interest only; HMRC gives 20% back as a credit', box: '44', mtd: 'expenses.residentialFinancialCost' },
+  { code: 'pr.mortgage', kind: 'property', flow: 'out', name: 'Mortgage interest (homes)', hint: 'Interest only; HMRC gives 20% back as a credit', box: '44', mtd: 'expenses.residentialFinancialCost', credit: true },
   { code: 'pr.finance', kind: 'property', flow: 'out', name: 'Loan interest (non-residential)', hint: 'Shops, offices and other non-home lets', box: '26', mtd: 'expenses.financialCosts' },
   { code: 'pr.professional', kind: 'property', flow: 'out', name: 'Letting agent, legal and accountant', hint: 'Agent fees, tenant checks, solicitor', box: '27', mtd: 'expenses.professionalFees' },
   { code: 'pr.services', kind: 'property', flow: 'out', name: 'Services and wages', hint: 'Cleaning, gardening, bills you pay for tenants', box: '28', mtd: 'expenses.costOfServices' },

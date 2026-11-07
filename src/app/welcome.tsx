@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { attempt } from '@/components/attempt';
 import { Body, Button, Card, Field, Muted, Screen, Segmented, Title } from '@/components/ui';
 import type { BusinessKind } from '@/lib/categories';
 import { saveBusiness, setSetting, useData } from '@/lib/store';
@@ -15,9 +16,11 @@ export default function Welcome() {
 
   const finish = () => {
     if (!name.trim() && !d.businesses.length) return;
-    if (name.trim()) saveBusiness({ name: name.trim(), kind });
-    setSetting('onboarded', true);
-    router.replace('/');
+    const ok = attempt(() => {
+      if (name.trim()) saveBusiness({ name: name.trim(), kind });
+      setSetting('onboarded', true);
+    });
+    if (ok) router.replace('/');
   };
 
   return (
@@ -41,7 +44,8 @@ export default function Welcome() {
           <Segmented options={[['self', 'Self-employed work'], ['property', 'Rental property']]} value={kind} onChange={setKind} />
           <Field placeholder={kind === 'self' ? 'e.g. Plumbing, Etsy shop, Deliveries' : 'e.g. Flat 2, 14 Mill Lane'} value={name} onChangeText={setName}
             onSubmitEditing={finish} returnKeyType="done" accessibilityLabel="Name of the income source" autoFocus />
-          <Button label={name.trim() ? `Start with ${name.trim()}` : 'Type a name to start'} big disabled={!name.trim()} onPress={finish} />
+          <Button label={name.trim() ? `Start with ${name.trim()}` : d.businesses.length ? `Carry on with ${d.businesses[0].name}` : 'Type a name to start'} big
+            disabled={!name.trim() && !d.businesses.length} onPress={finish} />
           <Muted>Quarterbook is a record keeper, not tax advice.</Muted>
         </>
       )}

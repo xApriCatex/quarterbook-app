@@ -1,24 +1,46 @@
 // Browser preview storage (for design review on the PC). The phone uses db.native.ts (SQLite) instead.
-import { type Data, DEFAULT_SETTINGS } from './model';
+import { checkData, type Data, DEFAULT_SETTINGS } from './model';
 import type { TableName } from './tables';
 
 const KEY = 'quarterbook.v1';
+/** Where a copy of stored data that couldn't be read is kept, so the next save doesn't wipe it for good. */
+export const RESCUE_KEY = 'quarterbook.v1.unreadable';
+export const SAVE_FAILED = "Couldn't save: there's no room left on this device. Nothing was changed. Free up some space and try again.";
 const LISTS: Record<TableName, 'businesses' | 'entries'> = { business: 'businesses', entry: 'entries' };
 
+const empty = (): Data => ({ businesses: [], entries: [], settings: { ...DEFAULT_SETTINGS } });
+let problem = 0; // records found unreadable at start
+
+function storage(): Storage | undefined {
+  try { return globalThis.localStorage ?? undefined; } catch { return undefined; }
+}
+
 function read(): Data {
-  try {
-    const d = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null');
-    if (d) return { businesses: [], entries: [], ...d, settings: { ...DEFAULT_SETTINGS, ...d.settings } };
-  } catch { /* fall through to an empty book */ }
-  return { businesses: [], entries: [], settings: { ...DEFAULT_SETTINGS } };
+  const raw = storage()?.getItem(KEY);
+  if (!raw) return empty();
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { parsed = undefined; }
+  const { data, bad } = parsed === undefined ? { data: empty(), bad: 1 } : checkData(parsed);
+  if (bad) {
+    problem = Math.max(problem, bad);
+    try { if (!storage()?.getItem(RESCUE_KEY)) storage()?.setItem(RESCUE_KEY, raw); } catch { /* nowhere to keep it */ }
+  }
+  return data;
 }
 
 function write(d: Data) {
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(d)); } catch { /* storage blocked: preview forgets on reload */ }
+  const s = storage();
+  if (!s) return; // no storage at all (private window): the preview forgets on reload
+  try { s.setItem(KEY, JSON.stringify(d)); } catch { throw new Error(SAVE_FAILED); }
 }
 
 export function loadAll(): Data {
   return read();
+}
+
+/** How many stored records couldn't be read when the app started (0 when all is well). */
+export function loadProblem(): number {
+  return problem;
 }
 
 export function put(t: TableName, obj: { id: string }) {

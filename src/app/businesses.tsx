@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { attempt } from '@/components/attempt';
 import { Button, Card, Field, H2, Muted, Screen, Segmented } from '@/components/ui';
 import { type BusinessKind, KIND_NAME } from '@/lib/categories';
 import { saveBusiness, useData } from '@/lib/store';
@@ -15,7 +16,7 @@ export default function Businesses() {
   const active = d.businesses.filter(b => !b.archived);
   const archived = d.businesses.filter(b => b.archived);
 
-  const add = () => { if (name.trim()) { saveBusiness({ name: name.trim(), kind }); setName(''); } };
+  const add = () => { if (name.trim() && attempt(() => saveBusiness({ name: name.trim(), kind }))) setName(''); };
 
   return (
     <Screen edges={['left', 'right', 'bottom']}>
@@ -24,7 +25,7 @@ export default function Businesses() {
           {editing === b.id ? (
             <>
               <Field value={rename} onChangeText={setRename} accessibilityLabel={`New name for ${b.name}`} autoFocus />
-              <Button label="Save name" onPress={() => { if (rename.trim()) saveBusiness({ ...b, name: rename.trim() }); setEditing(null); }} />
+              <Button label="Save name" onPress={() => { if (!rename.trim() || attempt(() => saveBusiness({ ...b, name: rename.trim() }))) setEditing(null); }} />
             </>
           ) : (
             <>
@@ -33,7 +34,7 @@ export default function Businesses() {
               <View style={{ gap: 8 }}>
                 <Button label="Rename" kind="quiet" onPress={() => { setRename(b.name); setEditing(b.id); }} />
                 {active.length > 1 ? (
-                  <Button label="Stop using (keeps its entries)" kind="quiet" onPress={() => saveBusiness({ ...b, archived: true })} />
+                  <Button label="Stop using (keeps its entries)" kind="quiet" onPress={() => attempt(() => saveBusiness({ ...b, archived: true }))} />
                 ) : null}
               </View>
             </>
@@ -54,7 +55,7 @@ export default function Businesses() {
           {archived.map(b => (
             <Card key={b.id}>
               <Muted>{b.name} · {KIND_NAME[b.kind]}</Muted>
-              <Button label={`Use ${b.name} again`} kind="quiet" onPress={() => saveBusiness({ ...b, archived: false })} />
+              <Button label={`Use ${b.name} again`} kind="quiet" onPress={() => attempt(() => saveBusiness({ ...b, archived: false }))} />
             </Card>
           ))}
         </>

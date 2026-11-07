@@ -2,6 +2,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { attempt } from '@/components/attempt';
 import { confirm, notify } from '@/components/confirm';
 import { Body, Chip, Chips, Group, H2, Muted, Row, Screen, SwitchRow } from '@/components/ui';
 import { fromBackup, toBackup } from '@/lib/backup';
@@ -22,8 +23,7 @@ export default function Settings() {
     try {
       const next = fromBackup(text);
       if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Quarterbook now (${n} entries).`, 'Restore')) {
-        replaceAllData(next);
-        notify('Restored', `${next.entries.length} entries are back.`);
+        if (attempt(() => replaceAllData(next), "Couldn't restore")) notify('Restored', `${next.entries.length} entries are back.`);
       }
     } catch (err) {
       notify("Couldn't restore", (err as Error).message);
@@ -33,8 +33,7 @@ export default function Settings() {
   const wipe = async () => {
     if (!(await confirm('Delete everything?', `This removes all ${n} entries and your income sources from this phone. Save a backup first if you might need them; HMRC expects records to be kept for 5 years.`, 'Continue'))) return;
     if (await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything')) {
-      deleteEverything();
-      router.replace('/welcome');
+      if (attempt(() => deleteEverything(), "Couldn't delete")) router.replace('/welcome');
     }
   };
 
@@ -46,11 +45,11 @@ export default function Settings() {
 
       <H2>Set aside for tax</H2>
       <Muted>The share of your profit the Quarter screen suggests putting aside. Many people use 20 to 30%.</Muted>
-      <Chips>{SHARES.map(p => <Chip key={p} label={`${p}%`} on={d.settings.setAsidePct === p} onPress={() => setSetting('setAsidePct', p)} />)}</Chips>
+      <Chips>{SHARES.map(p => <Chip key={p} label={`${p}%`} on={d.settings.setAsidePct === p} onPress={() => attempt(() => setSetting('setAsidePct', p))} />)}</Chips>
       <Muted>A rough guide to help you save, not tax advice.</Muted>
 
       <Group>
-        <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => setSetting('haptics', v)} />
+        <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => attempt(() => setSetting('haptics', v))} />
       </Group>
 
       <H2>Your data</H2>

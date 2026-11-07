@@ -1,7 +1,7 @@
 // Spreadsheets out of the app. Both open in Excel and Numbers; plain numbers (no £) so they can be added up and imported.
 import { CATEGORIES, category, KIND_NAME } from './categories';
 import { plain } from './money';
-import { type Business, type Data, quarterTotals } from './model';
+import { type Business, type Data, quarterTotals, totals } from './model';
 import { fmtDate, quarterOf, taxYearLabel, taxYearOf, taxYearRange } from './taxyear';
 
 const cell = (v: unknown) => {
@@ -9,7 +9,27 @@ const cell = (v: unknown) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const line = (cells: unknown[]) => cells.map(cell).join(',');
+/**
+ * Text the user typed (descriptions, notes, names). A spreadsheet runs a cell that starts with = + - @ (or a tab or return) as a
+ * formula, so "=HYPERLINK(...)" typed as a description could do something when the file is opened. A leading apostrophe makes
+ * Excel and Numbers show it as plain text. Numbers we write ourselves are never passed through this.
+ */
+export const userText = (v: string | undefined | null) => {
+  const s = v ?? '';
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+};
 const BOM = '﻿'; // so Excel reads £ and accents correctly
+
+/**
+ * One pack per HMRC business: each self-employed trade on its own, all UK lets together. A source no longer in use still gets
+ * its pack for any tax year it has entries in: its figures are still owed to HMRC.
+ */
+export function packGroups(d: Data, taxYear: number): Business[][] {
+  const { start, end } = taxYearRange(taxYear);
+  const shown = d.businesses.filter(b => !b.archived || totals(d.entries, start, end, b.id).count > 0);
+  const lets = shown.filter(b => b.kind === 'property');
+  return [...shown.filter(b => b.kind === 'self').map(b => [b]), ...(lets.length ? [lets] : [])];
+}
 
 /**
  * The Quarter pack for one HMRC business and tax year. Each self-employed trade is its own business; all UK lets together are one
@@ -24,7 +44,7 @@ export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
   const { start, end } = taxYearRange(taxYear);
   const out = [
     line(['Quarterbook quarter pack']),
-    line([b.kind === 'property' ? 'UK property business' : 'Business', bs.map(x => x.name).join(' + ')]),
+    line([b.kind === 'property' ? 'UK property business' : 'Business', userText(bs.map(x => x.name).join(' + '))]),
     line(['Type', KIND_NAME[b.kind], 'Form', form]),
     line(['Tax year', taxYearLabel(taxYear), 'From', fmtDate(start), 'To', fmtDate(end)]),
     line(['Quarterly updates are cumulative: send the "to date" column for the quarter you are reporting.']),
@@ -41,6 +61,9 @@ export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
   out.push(line(['Total', 'Allowable expenses', '', b.kind === 'self' ? 'periodExpenses.consolidatedExpenses' : 'expenses.consolidatedExpenses',
     ...rows.flatMap(r => [plain(r.quarter.out), plain(r.toDate.out)])]));
   out.push(line(['Total', 'Profit (money in minus allowable expenses)', '', '', ...rows.flatMap(r => [plain(r.quarter.profit), plain(r.toDate.profit)])]));
+  if (b.kind === 'property') {
+    out.push(line(['Mortgage interest (homes) is not in the allowable expenses or profit: HMRC gives 20% of it back as a tax credit. Send it as residentialFinancialCost.']));
+  }
   out.push('');
   out.push(line(['If your turnover is under £90,000 a year, HMRC accepts one total for expenses (consolidatedExpenses) instead of each category.']));
   out.push(line(['Made by Quarterbook from your own records. Check the figures before you send them.']));
@@ -57,9 +80,9 @@ export function allEntries(d: Data, taxYear?: number): string {
   for (const e of rows) {
     const b = biz.get(e.businessId);
     const c = category(e.category);
-    out.push(line([e.date, taxYearLabel(taxYearOf(e.date)), `Q${quarterOf(e.date).n}`, b?.name ?? '', b ? KIND_NAME[b.kind] : '',
-      e.flow === 'in' ? 'In' : 'Out', c?.name ?? e.category, c?.box ?? '', e.title, plain(e.amount),
-      plain(e.flow === 'in' ? e.amount : -e.amount), e.note, e.id]));
+    out.push(line([e.date, taxYearLabel(taxYearOf(e.date)), `Q${quarterOf(e.date).n}`, userText(b?.name), b ? KIND_NAME[b.kind] : '',
+      e.flow === 'in' ? 'In' : 'Out', c?.name ?? e.category, c?.box ?? '', userText(e.title), plain(e.amount),
+      plain(e.flow === 'in' ? e.amount : -e.amount), userText(e.note), e.id]));
   }
   return BOM + out.join('\r\n');
 }

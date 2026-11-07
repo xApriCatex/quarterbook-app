@@ -5,13 +5,14 @@ import { useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { attempt } from '@/components/attempt';
 import { confirm } from '@/components/confirm';
 import { DateField } from '@/components/date-field';
 import { Keypad } from '@/components/keypad';
 import { Button, Chip, Chips, Field, HEADING_MAX, Muted, Segmented, tap, useBigText } from '@/components/ui';
 import { type Category, category, categoriesFor, defaultCategory, type Flow } from '@/lib/categories';
 import { fmtSigned, padDisplay, penceToText, press, textToPence } from '@/lib/money';
-import { recents, rememberedCategory } from '@/lib/model';
+import { type Entry, recents, rememberedCategory } from '@/lib/model';
 import { activeBusinesses, removeEntry, saveEntry, setFlash, useData } from '@/lib/store';
 import { addDays, fmtWeekday, today } from '@/lib/taxyear';
 import { F, NUM, themed, useC } from '@/theme';
@@ -62,7 +63,8 @@ export default function Add() {
   const save = (chosen = effective) => {
     if (!biz || !pence) return;
     if (!chosen) { setSaveAfterPick(true); setPicking(true); return; }
-    const e = saveEntry({ businessId: biz.id, flow, amount: pence, date, category: chosen, title: title.trim(), note: note.trim() }, editing?.id);
+    let e: Entry | undefined;
+    if (!attempt(() => { e = saveEntry({ businessId: biz.id, flow, amount: pence, date, category: chosen, title: title.trim(), note: note.trim() }, editing?.id); }) || !e) return;
     setFlash(`${editing ? 'Changed' : 'Saved'} ${fmtSigned(e.amount, e.flow)} · ${category(e.category)?.name ?? ''}`);
     router.back();
   };
@@ -70,8 +72,7 @@ export default function Add() {
   const del = async () => {
     if (!editing) return;
     if (await confirm('Delete this entry?', `${fmtSigned(editing.amount, editing.flow)} on ${fmtWeekday(editing.date)}. You can undo straight after.`, 'Delete')) {
-      removeEntry(editing.id);
-      router.back();
+      if (attempt(() => removeEntry(editing.id), "Couldn't delete")) router.back();
     }
   };
 

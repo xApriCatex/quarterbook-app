@@ -2,8 +2,11 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { lastFlash, recentlyDeleted, undoDelete, useData } from '@/lib/store';
+import { attempt } from '@/components/attempt';
+import { lastFlash, recentlyDeleted, undoDelete, unreadableAtStart, useData } from '@/lib/store';
 import { F, themed } from '@/theme';
+
+let seenProblem = false;
 
 export function Notices() {
   useData(); // re-render when something is saved or deleted
@@ -19,8 +22,19 @@ export function Notices() {
     return (
       <View style={st.bar} accessibilityLiveRegion="polite">
         <Text style={st.text}>Entry deleted.</Text>
-        <Pressable onPress={undoDelete} accessibilityRole="button" accessibilityLabel="Undo delete" hitSlop={12}>
+        <Pressable onPress={() => attempt(undoDelete, "Couldn't undo")} accessibilityRole="button" accessibilityLabel="Undo delete" hitSlop={12}>
           <Text style={[st.text, st.action]}>Undo</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  const unreadable = unreadableAtStart();
+  if (unreadable && !seenProblem) {
+    return (
+      <View style={st.bar} accessibilityLiveRegion="polite">
+        <Text style={st.text}>{unreadable === 1 ? 'Some saved data' : `${unreadable} saved records`} couldn&apos;t be read and {unreadable === 1 ? 'is' : 'are'} left out. A copy was kept. Restore a backup if something is missing.</Text>
+        <Pressable onPress={() => { seenProblem = true; setNow(Date.now()); }} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12}>
+          <Text style={[st.text, st.action]}>OK</Text>
         </Pressable>
       </View>
     );

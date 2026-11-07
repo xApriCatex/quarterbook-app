@@ -57,6 +57,11 @@ export function nextUpdate(date: string): Quarter {
   return all.find(q => q.end < date && date <= q.due) ?? quarterOf(date);
 }
 
+/** The tax year the Export screen opens on: the one whose next update is still to send (so up to 7 May, last year's). */
+export function exportYear(date: string): number {
+  return taxYearOf(nextUpdate(date).start);
+}
+
 const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dayMonthYear = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const weekdayDayMonth = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
