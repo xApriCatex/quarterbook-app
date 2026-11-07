@@ -1,7 +1,7 @@
 // Phone storage: SQLite on the device. Nothing leaves the phone.
 import * as SQLite from 'expo-sqlite';
 
-import { type Business, checkData, type Data, DEFAULT_SETTINGS, type Entry, type Settings } from './model';
+import { type Business, checkData, type Data, type Entry } from './model';
 import { fromRow, TABLES, type TableName, toRow } from './tables';
 
 const db = SQLite.openDatabaseSync('quarterbook.db');
@@ -28,13 +28,14 @@ for (let i = v; i < MIGRATIONS.length; i++) {
 const all = <T>(t: TableName) => db.getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r));
 
 export function loadAll(): Data {
-  const settings: Settings = { ...DEFAULT_SETTINGS };
+  const settings: Record<string, unknown> = {};
+  let unparsed = 0;
   for (const r of db.getAllSync<{ key: string; value: string }>('SELECT * FROM setting')) {
-    try { (settings as Record<string, unknown>)[r.key] = JSON.parse(r.value); } catch { /* ignore a damaged value */ }
+    try { settings[r.key] = JSON.parse(r.value); } catch { unparsed++; } // a damaged value falls back to the default, and is counted
   }
   // Rows that don't make sense (a damaged file) are left in the database but kept out of the screens.
   const { data, bad } = checkData({ businesses: all<Business>('business'), entries: all<Entry>('entry'), settings });
-  problem = bad;
+  problem = bad + unparsed;
   return data;
 }
 

@@ -155,13 +155,31 @@ export function isEntry(e: unknown, kinds: Map<string, BusinessKind>): e is Entr
 
 /** Settings with anything odd put back to its default. */
 export function cleanSettings(s: unknown): Settings {
-  const o = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
-  const pct = o.setAsidePct;
+  return checkSettings(s).settings;
+}
+
+/** Settings with anything odd put back to its default, and how many stored values that took. A value that was never
+ *  saved is simply the default; one that was saved but makes no sense counts, so the "couldn't be read" bar says so. */
+export function checkSettings(s: unknown): { settings: Settings; fixed: number } {
+  const o = (s && typeof s === 'object' && !Array.isArray(s) ? s : {}) as Record<string, unknown>;
+  let fixed = s !== undefined && s !== null && (typeof s !== 'object' || Array.isArray(s)) ? 1 : 0;
+  const pick = <T>(key: string, ok: (v: unknown) => v is T, fallback: T): T => {
+    if (!(key in o) || o[key] === undefined) return fallback;
+    if (ok(o[key])) return o[key];
+    fixed++;
+    return fallback;
+  };
+  const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+  const isPct = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
+  const isId = (v: unknown): v is string | null => v === null || isText(v);
   return {
-    onboarded: typeof o.onboarded === 'boolean' ? o.onboarded : DEFAULT_SETTINGS.onboarded,
-    setAsidePct: typeof pct === 'number' && Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct : DEFAULT_SETTINGS.setAsidePct,
-    haptics: typeof o.haptics === 'boolean' ? o.haptics : DEFAULT_SETTINGS.haptics,
-    lastBusinessId: isText(o.lastBusinessId) ? o.lastBusinessId : null,
+    settings: {
+      onboarded: pick('onboarded', isBool, DEFAULT_SETTINGS.onboarded),
+      setAsidePct: pick('setAsidePct', isPct, DEFAULT_SETTINGS.setAsidePct),
+      haptics: pick('haptics', isBool, DEFAULT_SETTINGS.haptics),
+      lastBusinessId: pick('lastBusinessId', isId, null),
+    },
+    fixed,
   };
 }
 
@@ -182,5 +200,6 @@ export function checkData(raw: unknown): { data: Data; bad: number } {
   const businesses = keep(o.businesses, isBusiness);
   const kinds = new Map(businesses.map(b => [b.id, b.kind]));
   const entries = keep(o.entries, (e): e is Entry => isEntry(e, kinds));
-  return { data: { businesses, entries, settings: cleanSettings(o.settings) }, bad };
+  const { settings, fixed } = checkSettings(o.settings);
+  return { data: { businesses, entries, settings }, bad: bad + fixed };
 }

@@ -253,3 +253,28 @@ describe('rule 41c: the last source in use is protected when the save happens, n
     expect(saved().businesses.filter((x: { archived: boolean }) => !x.archived).length).toBe(1);
   });
 });
+
+describe('rule 41g: a repaired value is counted, never quietly defaulted', () => {
+  it('a stored set-aside of "lots" goes back to the default and the bar says something could not be read', () => {
+    const d = good();
+    const { store } = start(JSON.stringify({ ...d, settings: { ...d.settings, setAsidePct: 'lots' } }));
+    expect(store.getData().settings.setAsidePct).toBe(25);
+    expect(store.unreadableAtStart()).toBe(1);
+    expect(ls.getItem(RESCUE)).toContain('lots'); // the original kept aside
+  });
+  it('a setting that was never saved is just the default, not a problem', () => {
+    const d = good();
+    const { onboarded } = d.settings;
+    const { store } = start(JSON.stringify({ ...d, settings: { onboarded } }));
+    expect(store.unreadableAtStart()).toBe(0);
+  });
+  it('an entry with no amount is left out and counted, never shown as £0', () => {
+    const d = good();
+    const [first, ...rest] = d.entries;
+    const { amount: _gone, ...noAmount } = first; void _gone;
+    const { store } = start(JSON.stringify({ ...d, entries: [noAmount, ...rest] }));
+    expect(store.getData().entries.some(e => e.id === first.id)).toBe(false);
+    expect(store.getData().entries.every(e => e.amount > 0)).toBe(true);
+    expect(store.unreadableAtStart()).toBe(1);
+  });
+});
