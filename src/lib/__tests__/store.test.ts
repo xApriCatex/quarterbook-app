@@ -1,5 +1,6 @@
 // The store and the preview's storage together: a save that fails changes nothing, a restore that fails half-way leaves every
 // record and setting as it was, and damaged stored data is kept aside instead of being overwritten.
+/* eslint-disable @typescript-eslint/no-require-imports -- each test needs a fresh copy of the store, which only require() inside isolateModules gives */
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
