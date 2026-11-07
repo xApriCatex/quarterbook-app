@@ -76,7 +76,7 @@ export function Button({ label, onPress, kind = 'primary', big, hint, disabled }
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!disabled }}
-      aria-disabled={!!disabled} // the web build drops accessibilityState.disabled, so a screen reader there heard a live button
+      disabled={!!disabled} // also what the web build reads; it ignores accessibilityState, so a dimmed button sounded live there
       style={({ pressed }) => [st.btn, big && st.btnBig, kind === 'primary' ? st.btnPrimary : st.btnQuiet, (pressed || disabled) && { opacity: disabled ? 0.45 : 0.75 }]}>
       <Text style={[st.btnText, big && st.btnTextBig, kind !== 'primary' && { color: kind === 'danger' ? c.danger : c.text }]}>{label}</Text>
     </Pressable>
@@ -90,7 +90,7 @@ export function Chip({ label, on, onPress, hint }: { label: string; on: boolean;
     <Pressable
       onPress={() => { tap(); onPress(); }}
       accessibilityRole="radio"
-      accessibilityState={{ selected: on }}
+      accessibilityState={{ selected: on }} aria-checked={on}
       accessibilityLabel={label}
       accessibilityHint={hint}
       style={({ pressed }) => [st.chip, on && st.chipOn, pressed && { opacity: 0.75 }]}>
@@ -111,7 +111,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
   return (
     <View style={[st.seg, big && { flexDirection: 'column' }]} accessibilityRole="radiogroup">
       {options.map(([v, label]) => (
-        <Pressable key={v} onPress={() => { tap(); onChange(v); }} accessibilityRole="radio" accessibilityState={{ selected: v === value }}
+        <Pressable key={v} onPress={() => { tap(); onChange(v); }} accessibilityRole="radio" accessibilityState={{ selected: v === value }} aria-checked={v === value}
           accessibilityLabel={label} style={[st.segItem, v === value && st.segOn]}>
           <Text style={[st.segText, v === value && st.segTextOn]}>{label}</Text>
         </Pressable>

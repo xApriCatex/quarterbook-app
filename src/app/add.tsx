@@ -93,7 +93,7 @@ export default function Add() {
         <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 40 }}>
           {usedBefore.length ? <Muted>Used before</Muted> : null}
           {[...usedBefore, ...(usedBefore.length ? [null] : []), ...categoriesFor(kind, flow)].map((x, i) => x === null ? <Muted key="all" style={{ marginTop: 8 }}>All categories</Muted> : (
-            <Pressable key={x.code + i} accessibilityRole="radio" accessibilityState={{ selected: x.code === effective }} accessibilityLabel={`${x.name}. ${x.hint}`}
+            <Pressable key={x.code + i} accessibilityRole="radio" accessibilityState={{ selected: x.code === effective }} aria-checked={x.code === effective} accessibilityLabel={`${x.name}. ${x.hint}`}
               onPress={() => {
                 tap(); setCat(x.code); setCatChosen(true); setPicking(false);
                 if (saveAfterPick) save(x.code);
