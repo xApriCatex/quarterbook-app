@@ -240,3 +240,16 @@ describe('rule 41a: a read that fails is not "no records yet"', () => {
     expect(saved().entries.length).toBe(good().entries.length);
   });
 });
+
+describe('rule 41c: the last source in use is protected when the save happens, not only by a hidden button', () => {
+  it('two quick "Stop using" taps on two sources leave one in use', () => {
+    const { store } = start();
+    const a = store.saveBusiness({ name: 'Plumbing', kind: 'self' });
+    const b = store.saveBusiness({ name: 'Flat 2', kind: 'property' });
+    // both buttons were on screen when the taps landed
+    store.saveBusiness({ ...a, archived: true });
+    expect(() => store.saveBusiness({ ...b, archived: true })).toThrow(/only income source in use/);
+    expect(store.getData().businesses.filter(x => !x.archived).map(x => x.name)).toEqual(['Flat 2']);
+    expect(saved().businesses.filter((x: { archived: boolean }) => !x.archived).length).toBe(1);
+  });
+});

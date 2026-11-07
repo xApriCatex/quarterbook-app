@@ -87,6 +87,11 @@ export function saveBusiness(b: Partial<Business> & { name: string; kind: Busine
   const twin = data.businesses.find(x => x.id !== b.id && sameName(x.name, b.name));
   if (twin) throw new Error(`You already have an income source called ${twin.name}${twin.archived ? ' (not in use; you can use it again from this screen)' : ''}.`);
   const existing = b.id ? data.businesses.find(x => x.id === b.id) : undefined;
+  // Checked here, at the moment of saving, not only by hiding the button: two quick taps on two sources' buttons
+  // would otherwise leave none in use, and the app would fall back to the first-run screen.
+  if (existing && !existing.archived && b.archived && !data.businesses.some(x => x.id !== existing.id && !x.archived)) {
+    throw new Error(`${existing.name} is your only income source in use, so it has to stay on. Add another first if you want to stop using this one.`);
+  }
   const next: Business = existing
     ? { ...existing, ...b }
     : { id: newId(), name: b.name, kind: b.kind, archived: false, sort: data.businesses.length, createdAt: Date.now() };
