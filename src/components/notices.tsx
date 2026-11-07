@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
-import { dismissProblem, undoDelete, useNotices } from '@/lib/store';
+import { dismissProblem, retryRead, undoDelete, useNotices } from '@/lib/store';
 import { F, themed } from '@/theme';
 
 export function Notices() {
@@ -23,6 +23,16 @@ export function Notices() {
         <Text style={st.text}>Entry deleted.</Text>
         <Pressable onPress={() => attempt(undoDelete, "Couldn't undo")} accessibilityRole="button" accessibilityLabel="Undo delete" hitSlop={12}>
           <Text style={[st.text, st.action]}>Undo</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  if (n.readFailed) {
+    return (
+      <View style={st.bar} accessibilityLiveRegion="polite">
+        <Text style={st.text}>Quarterbook couldn&apos;t open your saved records. Nothing is being saved, so nothing is overwritten. Close Quarterbook fully and open it again.</Text>
+        <Pressable onPress={() => retryRead()} accessibilityRole="button" accessibilityLabel="Try again" hitSlop={12}>
+          <Text style={[st.text, st.action]}>Try again</Text>
         </Pressable>
       </View>
     );

@@ -10,12 +10,35 @@ export const SAVE_FAILED = "Couldn't save: there may be no room left on this pho
 
 /** Runs a storage step; any failure comes back as one plain-English message, before the screens change. */
 function store<T>(step: () => T): T {
+  if (readFailed && !retryRead()) throw new Error(READ_FAILED);
+  if (justRecovered) { justRecovered = false; throw new Error(READ_BACK); } // the action was worked out on the empty stand-in
   try { return step(); } catch (e) { console.warn('storage', e); throw new Error(SAVE_FAILED); }
 }
 
-let data: Data = db.loadAll();
-data = { ...data, entries: [...data.entries].sort(byNewest), businesses: [...data.businesses].sort((a, b) => a.sort - b.sort) };
+/** When the saved records can't be opened at all, the app shows an empty stand-in but saves nothing over the real ones. */
+export const READ_FAILED = "Quarterbook couldn't open your saved records, so it isn't saving anything in case that overwrites them. Close Quarterbook fully and open it again.";
+export const READ_BACK = 'Your saved records are back. Nothing was changed; please do that again.';
+const blank = (): Data => ({ businesses: [], entries: [], settings: { ...DEFAULT_SETTINGS } });
+const sorted = (d: Data): Data => ({ ...d, entries: [...d.entries].sort(byNewest), businesses: [...d.businesses].sort((a, b) => a.sort - b.sort) });
+
+// A read that throws is not "no records yet": an empty book that then saved would replace the real one.
+let readFailed = false;
+let justRecovered = false;
+function firstRead(): Data {
+  try { return sorted(db.loadAll()); } catch (e) { console.warn('storage read', e); readFailed = true; return blank(); }
+}
+let data: Data = firstRead();
 const listeners = new Set<() => void>();
+
+/** Tries the read again; on success the real records replace the stand-in. */
+export function retryRead(): boolean {
+  if (!readFailed) return true;
+  try { data = sorted(db.loadAll()); } catch { return false; }
+  readFailed = false; justRecovered = true;
+  setNotice({ readFailed: false, problem: db.loadProblem() });
+  listeners.forEach(l => l());
+  return true;
+}
 
 function commit(next: Partial<Data>) {
   data = { ...data, ...next };
@@ -40,8 +63,8 @@ export const unreadableAtStart = () => db.loadProblem();
 
 // What the message bar shows. Kept as one value that is replaced on every change, so a screen can select it
 // (useNotices) instead of calling into the store while it draws.
-type Notice = { deleted: { entry: Entry; at: number } | null; flash: { text: string; at: number } | null; problem: number };
-let notice: Notice = { deleted: null, flash: null, problem: db.loadProblem() };
+type Notice = { deleted: { entry: Entry; at: number } | null; flash: { text: string; at: number } | null; problem: number; readFailed: boolean };
+let notice: Notice = { deleted: null, flash: null, problem: readFailed ? 0 : db.loadProblem(), readFailed };
 function setNotice(n: Partial<Notice>) { notice = { ...notice, ...n }; }
 
 export function useNotices(): Notice {
