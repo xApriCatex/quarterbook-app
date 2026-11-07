@@ -76,6 +76,7 @@ export function Button({ label, onPress, kind = 'primary', big, hint, disabled }
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!disabled }}
+      aria-disabled={!!disabled} // the web build drops accessibilityState.disabled, so a screen reader there heard a live button
       style={({ pressed }) => [st.btn, big && st.btnBig, kind === 'primary' ? st.btnPrimary : st.btnQuiet, (pressed || disabled) && { opacity: disabled ? 0.45 : 0.75 }]}>
       <Text style={[st.btnText, big && st.btnTextBig, kind !== 'primary' && { color: kind === 'danger' ? c.danger : c.text }]}>{label}</Text>
     </Pressable>
