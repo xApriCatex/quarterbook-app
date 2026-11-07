@@ -1,0 +1,161 @@
+// The store and the preview's storage together: a save that fails changes nothing, a restore that fails half-way leaves every
+// record and setting as it was, and damaged stored data is kept aside instead of being overwritten.
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+import type { Data } from '../model';
+
+// Run the store on the browser preview's storage (the jest preset would otherwise pick the phone's SQLite file).
+jest.mock('../db', () => jest.requireActual('../db.ts'));
+
+const KEY = 'quarterbook.v1';
+const RESCUE = 'quarterbook.v1.unreadable';
+const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', name), 'utf8');
+
+/** A localStorage that can be told to fail every write from the Nth one on (a full disk). */
+class FakeStorage {
+  items = new Map<string, string>();
+  writes = 0;
+  failFrom = Infinity;
+  getItem(k: string) { return this.items.has(k) ? this.items.get(k)! : null; }
+  setItem(k: string, v: string) {
+    this.writes++;
+    if (this.writes >= this.failFrom) throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+    this.items.set(k, String(v));
+  }
+  removeItem(k: string) { this.items.delete(k); }
+}
+
+let ls: FakeStorage;
+type Store = typeof import('../store');
+type Db = typeof import('../db');
+
+/** A fresh app start over the given stored text. */
+function start(stored?: string): { store: Store; db: Db } {
+  ls = new FakeStorage();
+  if (stored !== undefined) ls.items.set(KEY, stored);
+  (globalThis as { localStorage?: unknown }).localStorage = ls;
+  let store!: Store, db!: Db;
+  jest.isolateModules(() => {
+    db = require('../db');
+    store = require('../store');
+  });
+  return { store, db };
+}
+
+const good = (): Data => {
+  const { fromBackup } = jest.requireActual('../backup');
+  return fromBackup(fixture('good-backup.json'));
+};
+const snapshot = (s: Store) => JSON.parse(JSON.stringify(s.getData()));
+const saved = () => JSON.parse(ls.getItem(KEY)!);
+const input = { businessId: 'b1', flow: 'out' as const, amount: 1250, date: '2026-11-07', category: 'se.repairs', title: 'Screwfix', note: '' };
+
+beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => {}));
+afterEach(() => jest.restoreAllMocks());
+
+test('the good fixture loads as stored, every field', () => {
+  const d = good();
+  const { store, db } = start(JSON.stringify(d));
+  expect(db.loadProblem()).toBe(0);
+  expect([...store.getData().entries].sort((a, b) => a.id.localeCompare(b.id))).toEqual(d.entries);
+  expect(store.getData().businesses).toEqual(d.businesses);
+  expect(store.getData().settings).toEqual(d.settings);
+});
+
+test('a save on a full disk says so in plain words and changes nothing, in memory or stored', () => {
+  const { store } = start(JSON.stringify(good()));
+  const before = snapshot(store);
+  const stored = ls.getItem(KEY);
+  ls.failFrom = 1;
+  expect(() => store.saveEntry(input)).toThrow(store.SAVE_FAILED);
+  expect(() => store.saveBusiness({ name: 'Cafe', kind: 'self' })).toThrow('no room left');
+  expect(() => store.setSetting('setAsidePct', 40)).toThrow('Nothing was changed');
+  expect(() => store.removeEntry('e1')).toThrow('Nothing was changed');
+  expect(snapshot(store)).toEqual(before);
+  expect(ls.getItem(KEY)).toBe(stored);
+});
+
+test('a restore that fails half-way leaves every record and every setting (onboarded too) as it was', () => {
+  const { store } = start();
+  store.saveBusiness({ name: 'Cafe', kind: 'self' });
+  store.setSetting('onboarded', true);
+  store.setSetting('setAsidePct', 30);
+  store.setSetting('haptics', false);
+  const before = snapshot(store);
+  const stored = ls.getItem(KEY);
+  ls.failFrom = ls.writes + 1;
+  expect(() => store.replaceAllData(good())).toThrow(store.SAVE_FAILED);
+  expect(snapshot(store)).toEqual(before);
+  expect(store.getData().settings).toEqual({ onboarded: true, setAsidePct: 30, haptics: false, lastBusinessId: null });
+  expect(ls.getItem(KEY)).toBe(stored);
+  // and with room again, the same restore goes through whole
+  ls.failFrom = Infinity;
+  store.replaceAllData(good());
+  expect(saved().entries).toHaveLength(4);
+  expect(saved().settings.setAsidePct).toBe(35);
+});
+
+test('delete everything that fails keeps the book', () => {
+  const { store } = start(JSON.stringify(good()));
+  ls.failFrom = 1;
+  expect(() => store.deleteEverything()).toThrow(store.SAVE_FAILED);
+  expect(store.getData().entries).toHaveLength(4);
+  expect(saved().entries).toHaveLength(4);
+});
+
+test('a failed undo keeps the deleted entry ready to undo again', () => {
+  const { store } = start(JSON.stringify(good()));
+  store.removeEntry('e1');
+  ls.failFrom = ls.writes + 1;
+  expect(() => store.undoDelete()).toThrow(store.SAVE_FAILED);
+  expect(store.recentlyDeleted(Date.now())?.entry.id).toBe('e1');
+  ls.failFrom = Infinity;
+  store.undoDelete();
+  expect(saved().entries.map((e: { id: string }) => e.id)).toContain('e1');
+  expect(store.recentlyDeleted(Date.now())).toBeNull();
+});
+
+test('the entry is saved even when remembering its source for next time fails', () => {
+  const { store } = start(JSON.stringify(good()));
+  ls.failFrom = ls.writes + 2; // the entry write works, the lastBusinessId write fails
+  const e = store.saveEntry(input);
+  expect(saved().entries.map((x: { id: string }) => x.id)).toContain(e.id);
+  expect(store.getData().entries[0].id).toBe(e.id);
+});
+
+test('damaged stored data: good rows shown, a copy kept aside, and the next save does not destroy the copy', () => {
+  const d = good();
+  const broken = { ...d, entries: [...d.entries, { ...d.entries[0], id: 'bad', amount: '12.50' }, { ...d.entries[1], id: 'bad2', date: '2027-02-30' }] };
+  const text = JSON.stringify(broken);
+  const { store, db } = start(text);
+  expect(db.loadProblem()).toBe(2);
+  expect(store.unreadableAtStart()).toBe(2);
+  expect(store.getData().entries.map(e => e.id).sort()).toEqual(['e1', 'e2', 'e3', 'e4']);
+  expect(ls.getItem(RESCUE)).toBe(text);
+  store.saveEntry(input);
+  expect(ls.getItem(RESCUE)).toBe(text);
+});
+
+test('stored text that is not JSON at all is kept aside and the book starts empty, with the notice', () => {
+  const { store, db } = start('{"businesses":[{"id":"b1"');
+  expect(db.loadProblem()).toBe(1);
+  expect(store.getData().entries).toEqual([]);
+  expect(ls.getItem(RESCUE)).toBe('{"businesses":[{"id":"b1"');
+});
+
+test('an older rescue copy is never replaced by a newer one', () => {
+  ls = new FakeStorage();
+  start('not json');
+  const first = ls.getItem(RESCUE);
+  ls.items.set(KEY, 'still not json');
+  (globalThis as { localStorage?: unknown }).localStorage = ls;
+  jest.isolateModules(() => require('../store'));
+  expect(ls.getItem(RESCUE)).toBe(first);
+});
+
+test('a clean start shows no notice', () => {
+  const { store } = start();
+  expect(store.unreadableAtStart()).toBe(0);
+  expect(ls.getItem(RESCUE)).toBeNull();
+});
