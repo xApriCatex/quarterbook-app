@@ -18,9 +18,9 @@ export default function Settings() {
   const active = d.businesses.filter(b => !b.archived).length;
 
   const restore = async () => {
-    const text = await pickText();
-    if (!text) return;
     try {
+      const text = await pickText();
+      if (text === null) return; // cancelled; an empty file goes on to be refused in words
       const next = fromBackup(text);
       if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Quarterbook now (${n} entries).`, 'Restore')) {
         if (attempt(() => replaceAllData(next), "Couldn't restore")) notify('Restored', `${next.entries.length} entries are back.`);
