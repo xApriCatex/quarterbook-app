@@ -11,13 +11,14 @@ import { allEntries, packGroups, quarterPack } from '@/lib/csv';
 import { taxYearsWithData, totals } from '@/lib/model';
 import { shareText } from '@/lib/share';
 import { getData, useData } from '@/lib/store';
-import { exportYear, taxYearLabel, taxYearRange, today } from '@/lib/taxyear';
+import { exportYear, taxYearLabel, taxYearRange } from '@/lib/taxyear';
+import { useToday } from '@/lib/clock';
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'business';
 
 export default function Export() {
   const d = useData();
-  const t = today();
+  const t = useToday(); // re-checked at midnight and on return to the app
   const years = taxYearsWithData(d.entries, t);
   // Until the last update of a tax year is sent (up to 7 May), that year is the one most people are here for.
   const [year, setYear] = useState(exportYear(t));

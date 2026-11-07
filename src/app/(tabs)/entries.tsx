@@ -9,13 +9,14 @@ import { Chip, Chips, HEADING_MAX, Muted, Title } from '@/components/ui';
 import { fmtMoney } from '@/lib/money';
 import type { Entry } from '@/lib/model';
 import { activeBusinesses, useData } from '@/lib/store';
-import { fmtMonth, today } from '@/lib/taxyear';
+import { fmtMonth } from '@/lib/taxyear';
+import { useToday } from '@/lib/clock';
 import { F, NUM, themed } from '@/theme';
 
 export default function Entries() {
   const d = useData();
   const st = useSt();
-  const t = today();
+  const t = useToday(); // re-checked at midnight and on return to the app
   const businesses = activeBusinesses(d);
   const [filter, setFilter] = useState<string | null>(null);
 

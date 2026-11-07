@@ -9,7 +9,8 @@ import { KIND_NAME } from '@/lib/categories';
 import { fmtMoney } from '@/lib/money';
 import { quarterCards, setAside, totals } from '@/lib/model';
 import { activeBusinesses, useData } from '@/lib/store';
-import { daysBetween, fmtDate, fmtRange, inDays, nextUpdate, quarterOf, taxYearLabel, taxYearOf, taxYearRange, today } from '@/lib/taxyear';
+import { daysBetween, fmtDate, fmtRange, inDays, nextUpdate, quarterOf, taxYearLabel, taxYearOf, taxYearRange } from '@/lib/taxyear';
+import { useToday } from '@/lib/clock';
 import { F, NUM, themed, useC } from '@/theme';
 
 export default function Quarter() {

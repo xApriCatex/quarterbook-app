@@ -14,7 +14,8 @@ import { type Category, category, categoriesFor, defaultCategory, type Flow } fr
 import { fmtSigned, padDisplay, penceToText, press, textToPence } from '@/lib/money';
 import { type Entry, recents, rememberedCategory } from '@/lib/model';
 import { activeBusinesses, removeEntry, saveEntry, setFlash, useData } from '@/lib/store';
-import { addDays, fmtWeekday, today } from '@/lib/taxyear';
+import { addDays, fmtWeekday } from '@/lib/taxyear';
+import { useToday } from '@/lib/clock';
 import { F, NUM, themed, useC } from '@/theme';
 
 export default function Add() {
@@ -23,7 +24,7 @@ export default function Add() {
   const st = useSt();
   const c = useC();
   const big = useBigText();
-  const t = today();
+  const t = useToday(); // re-checked at midnight and on return to the app
   const editing = id ? d.entries.find(e => e.id === id) : undefined;
   const businesses = activeBusinesses(d);
   const startBiz = editing?.businessId ?? (businesses.find(b => b.id === d.settings.lastBusinessId) ?? businesses[0])?.id;
