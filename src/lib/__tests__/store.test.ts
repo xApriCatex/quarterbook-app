@@ -160,3 +160,47 @@ test('a clean start shows no notice', () => {
   expect(store.unreadableAtStart()).toBe(0);
   expect(ls.getItem(RESCUE)).toBeNull();
 });
+
+describe('checklist pass, 2026-11-07', () => {
+  test('rule 13: a restore drops the Undo from before it, so the old entry cannot come back into the new book', () => {
+    const { store } = start(JSON.stringify(good()));
+    store.removeEntry('e1');
+    const restored = good();
+    store.replaceAllData({ ...restored, entries: restored.entries.filter(e => e.id !== 'e1') }); // a backup made before e1 existed
+    expect(store.recentlyDeleted(Date.now())).toBeNull();
+    const before = store.getData().entries.length;
+    store.undoDelete();
+    expect(store.getData().entries).toHaveLength(before);
+  });
+
+  test('rule 13: Undo after "delete everything" brings nothing back', () => {
+    const { store } = start(JSON.stringify(good()));
+    store.removeEntry('e1');
+    store.deleteEverything();
+    store.undoDelete();
+    expect(store.getData().entries).toEqual([]);
+    expect(saved().entries).toEqual([]);
+  });
+
+  test('rule 29: the message bar reads one selected value that changes on delete, undo and flash', () => {
+    const { store } = start(JSON.stringify(good()));
+    expect(typeof store.useNotices).toBe('function');
+    store.removeEntry('e1');
+    store.undoDelete();
+    expect(store.recentlyDeleted(Date.now())).toBeNull();
+    store.setFlash('Saved');
+    expect(store.lastFlash(Date.now())?.text).toBe('Saved');
+  });
+
+  test('rule 40y: income source names are trimmed, never blank, and not repeated ignoring case and spacing', () => {
+    const { store } = start(JSON.stringify(good()));
+    const first = store.getData().businesses[0];
+    expect(() => store.saveBusiness({ name: '   ', kind: 'self' })).toThrow('Give the income source a name.');
+    expect(() => store.saveBusiness({ name: `  ${first.name.toUpperCase().replace(' ', '   ')} `, kind: 'self' })).toThrow('already have an income source');
+    const n = store.getData().businesses.length;
+    const b = store.saveBusiness({ name: '  Etsy    shop ', kind: 'self' });
+    expect(b.name).toBe('Etsy shop');
+    expect(store.getData().businesses).toHaveLength(n + 1);
+    expect(store.saveBusiness({ ...b, name: 'ETSY shop' }).name).toBe('ETSY shop'); // renaming itself is fine
+  });
+});
