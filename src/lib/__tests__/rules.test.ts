@@ -295,7 +295,7 @@ describe('backup', () => {
     const back = fromBackup(fixture('good-backup.json'));
     expect(back.businesses).toEqual(good.businesses);
     expect(back.entries).toEqual(good.entries);
-    expect(back.settings).toEqual({ onboarded: true, setAsidePct: 35, haptics: false, lastBusinessId: 'b2' });
+    expect(back.settings).toEqual({ onboarded: true, setAsidePct: 35, haptics: false, lastBusinessId: 'b2', packsShared: 0 });
     const again = fromBackup(toBackup(back));
     expect(again).toEqual(back);
     expect(Object.keys(again.entries[0]).sort()).toEqual(['amount', 'businessId', 'category', 'createdAt', 'date', 'flow', 'id', 'note', 'title', 'updatedAt']);
@@ -331,7 +331,7 @@ describe('checking stored records', () => {
     expect(data.businesses.map(b => b.id)).toEqual(['b1']);
     expect(data.entries.map(e => e.id)).toEqual(['ok']);
     expect(bad).toBe(2 + 11 + 3); // three settings put back to their defaults count too (rule 41g)
-    expect(data.settings).toEqual({ onboarded: true, setAsidePct: 25, haptics: true, lastBusinessId: null });
+    expect(data.settings).toEqual({ onboarded: true, setAsidePct: 25, haptics: true, lastBusinessId: null, packsShared: 0 });
   });
   test('settings outside the range go back to their defaults', () => {
     expect(cleanSettings({ setAsidePct: 101 }).setAsidePct).toBe(25);

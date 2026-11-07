@@ -10,7 +10,8 @@ import { KIND_NAME } from '@/lib/categories';
 import { allEntries, packGroups, quarterPack } from '@/lib/csv';
 import { taxYearsWithData, totals } from '@/lib/model';
 import { shareText } from '@/lib/share';
-import { getData, useData } from '@/lib/store';
+import { afterPackShared } from '@/lib/rate';
+import { getData, setSetting, useData } from '@/lib/store';
 import { exportYear, taxYearLabel, taxYearRange } from '@/lib/taxyear';
 import { useToday } from '@/lib/clock';
 
@@ -27,8 +28,10 @@ export default function Export() {
   const label = taxYearLabel(year);
   const yr = taxYearRange(year);
 
-  const share = async (text: string, name: string) => {
-    try { await shareText(text, name, 'text/csv'); } catch (e) { notify("Couldn't create the file", (e as Error).message); }
+  const share = async (text: string, name: string, pack = false) => {
+    try { await shareText(text, name, 'text/csv'); } catch (e) { notify("Couldn't create the file", (e as Error).message); return; }
+    // Apple's rating prompt after the 1st and 3rd quarter pack (src/lib/rate.ts).
+    if (pack) afterPackShared(getData().settings.packsShared, n => { try { setSetting('packsShared', n); return true; } catch { return false; } });
   };
 
   return (
@@ -47,7 +50,7 @@ export default function Export() {
             <H2>{name}</H2>
             <Muted>{property ? bs.map(b => b.name).join(', ') : KIND_NAME.self}{bs.every(b => b.archived) ? ' · not in use' : ''} · {n} {n === 1 ? 'entry' : 'entries'} in {label}</Muted>
             {property ? <Muted>HMRC counts all your UK lets as one property business, so they share one update.</Muted> : null}
-            <Button label="Share quarter pack" onPress={() => share(quarterPack(getData(), bs, year), `${safe(name)}-quarter-pack-${label}.csv`)}
+            <Button label="Share quarter pack" onPress={() => share(quarterPack(getData(), bs, year), `${safe(name)}-quarter-pack-${label}.csv`, true)}
               hint="A spreadsheet with each HMRC category, quarter by quarter and year to date" />
             <Muted>For your quarterly update: each HMRC category, quarter by quarter and year to date.</Muted>
           </Card>

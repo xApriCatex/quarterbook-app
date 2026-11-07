@@ -25,7 +25,7 @@ const E = (businessId: string, date: string, title: string): Entry => ({
   id: `e${++seq}`, businessId, flow: 'in', amount: 10000, date, category: 'se.turnover', title, note: '', createdAt: seq, updatedAt: seq,
 });
 const book = (businesses: Business[], entries: Entry[]): Data => ({
-  businesses, entries, settings: { onboarded: true, setAsidePct: 25, haptics: false, lastBusinessId: null },
+  businesses, entries, settings: { onboarded: true, setAsidePct: 25, haptics: false, lastBusinessId: null, packsShared: 0 },
 });
 
 afterEach(() => jest.restoreAllMocks());

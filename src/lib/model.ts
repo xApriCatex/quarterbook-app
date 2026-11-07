@@ -17,10 +17,10 @@ export type Entry = {
   updatedAt: number;
 };
 
-export type Settings = { onboarded: boolean; setAsidePct: number; haptics: boolean; lastBusinessId: string | null };
+export type Settings = { onboarded: boolean; setAsidePct: number; haptics: boolean; lastBusinessId: string | null; packsShared: number };
 export type Data = { businesses: Business[]; entries: Entry[]; settings: Settings };
 
-export const DEFAULT_SETTINGS: Settings = { onboarded: false, setAsidePct: 25, haptics: true, lastBusinessId: null };
+export const DEFAULT_SETTINGS: Settings = { onboarded: false, setAsidePct: 25, haptics: true, lastBusinessId: null, packsShared: 0 };
 
 export function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -188,6 +188,7 @@ export function checkSettings(s: unknown): { settings: Settings; fixed: number }
   };
   const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
   const isPct = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
+  const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
   const isId = (v: unknown): v is string | null => v === null || isText(v);
   return {
     settings: {
@@ -195,6 +196,7 @@ export function checkSettings(s: unknown): { settings: Settings; fixed: number }
       setAsidePct: pick('setAsidePct', isPct, DEFAULT_SETTINGS.setAsidePct),
       haptics: pick('haptics', isBool, DEFAULT_SETTINGS.haptics),
       lastBusinessId: pick('lastBusinessId', isId, null),
+      packsShared: pick('packsShared', isCount, 0),
     },
     fixed,
   };

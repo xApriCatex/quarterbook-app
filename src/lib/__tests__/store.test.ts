@@ -88,7 +88,7 @@ test('a restore that fails half-way leaves every record and every setting (onboa
   ls.failFrom = ls.writes + 1;
   expect(() => store.replaceAllData(good())).toThrow(store.SAVE_FAILED);
   expect(snapshot(store)).toEqual(before);
-  expect(store.getData().settings).toEqual({ onboarded: true, setAsidePct: 30, haptics: false, lastBusinessId: null });
+  expect(store.getData().settings).toEqual({ onboarded: true, setAsidePct: 30, haptics: false, lastBusinessId: null, packsShared: 0 });
   expect(ls.getItem(KEY)).toBe(stored);
   // and with room again, the same restore goes through whole
   ls.failFrom = Infinity;
