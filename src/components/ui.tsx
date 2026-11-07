@@ -97,7 +97,7 @@ export function Chip({ label, on, onPress, hint }: { label: string; on: boolean;
     <Pressable
       onPress={() => { tap(); onPress(); }}
       accessibilityRole="radio"
-      accessibilityState={{ selected: on }}
+      accessibilityState={{ selected: on }} aria-checked={on}
       accessibilityLabel={label}
       accessibilityHint={hint}
       style={({ pressed }) => [st.chip, on && st.chipOn, pressed && { opacity: 0.75 }]}>
