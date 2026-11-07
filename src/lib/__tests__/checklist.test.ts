@@ -2,7 +2,7 @@
 // day edges (rule 40w) and words that promise more than the code can (rule 6).
 /* eslint-disable @typescript-eslint/no-require-imports -- a fresh clock module per test, which only require() inside isolateModules gives */
 import { readdirSync, readFileSync, statSync } from 'fs';
-import { join } from 'path';
+import { basename, join } from 'path';
 
 import { addDays, daysBetween, fromPickerDate, nextUpdate, quarterOf, taxYearOf, toPickerDate, today } from '../taxyear';
 
@@ -115,7 +115,7 @@ describe('rule 40v: every state a screen reader hears is also on the web', () =>
       const src = readFileSync(p, 'utf8');
       for (const m of src.matchAll(/accessibilityState=\{\{([^}]*)\}\}/g)) {
         const near = src.slice(Math.max(0, m.index! - 400), m.index! + 400); // the same JSX element
-        for (const key of m[1].match(/\w+(?=\s*:)/g) ?? []) if (twin[key] && !twin[key].test(near)) missing.push(`${p.split(/[\/]src[\/]/)[1]}: ${key}`);
+        for (const key of m[1].match(/\w+(?=\s*:)/g) ?? []) if (twin[key] && !twin[key].test(near)) missing.push(`${basename(p)}: ${key}`);
       }
     }
     expect(missing).toEqual([]);

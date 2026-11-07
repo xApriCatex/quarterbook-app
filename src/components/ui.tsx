@@ -82,8 +82,8 @@ export function Button({ label, onPress, kind = 'primary', big, hint, disabled }
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={!!disabled} // also what the web build reads; it ignores accessibilityState, so a dimmed button sounded live there
+      accessibilityState={{ disabled: !!disabled }} aria-disabled={!!disabled}
+      disabled={!!disabled} // the web build ignores accessibilityState: aria-disabled is what it reads
       style={({ pressed }) => [st.btn, big && st.btnBig, kind === 'primary' ? st.btnPrimary : st.btnQuiet, (pressed || disabled) && { opacity: disabled ? 0.45 : 0.75 }]}>
       <Text style={[st.btnText, big && st.btnTextBig, kind !== 'primary' && { color: kind === 'danger' ? c.danger : c.text }]}>{label}</Text>
     </Pressable>
@@ -97,7 +97,7 @@ export function Chip({ label, on, onPress, hint }: { label: string; on: boolean;
     <Pressable
       onPress={() => { tap(); onPress(); }}
       accessibilityRole="radio"
-      accessibilityState={{ selected: on }} aria-checked={on}
+      accessibilityState={{ selected: on }}
       accessibilityLabel={label}
       accessibilityHint={hint}
       style={({ pressed }) => [st.chip, on && st.chipOn, pressed && { opacity: 0.75 }]}>
