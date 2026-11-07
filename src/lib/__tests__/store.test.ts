@@ -204,3 +204,39 @@ describe('checklist pass, 2026-11-07', () => {
     expect(store.saveBusiness({ ...b, name: 'ETSY shop' }).name).toBe('ETSY shop'); // renaming itself is fine
   });
 });
+
+describe('rule 41a: a read that fails is not "no records yet"', () => {
+  /** A storage whose reads throw until told otherwise (a locked or damaged file), holding a real book. */
+  function lockedStart() {
+    ls = new FakeStorage();
+    ls.items.set(KEY, JSON.stringify(good()));
+    let locked = true;
+    const real = ls.getItem.bind(ls);
+    ls.getItem = (k: string) => { if (locked) throw new Error('SQLITE_IOERR'); return real(k); };
+    (globalThis as { localStorage?: unknown }).localStorage = ls;
+    let store!: Store;
+    jest.isolateModules(() => { store = require('../store'); });
+    return { store, unlock: () => { locked = false; } };
+  }
+
+  it('the app opens with a warning instead of crashing, and saves nothing over the real records', () => {
+    const { store } = lockedStart();
+    const stored = ls.items.get(KEY);
+    expect(store.getData().businesses).toEqual([]);
+    expect(() => store.saveBusiness({ name: 'Plumbing', kind: 'self' })).toThrow(store.READ_FAILED);
+    expect(() => store.setSetting('onboarded', true)).toThrow(store.READ_FAILED);
+    expect(() => store.deleteEverything()).toThrow(store.READ_FAILED);
+    expect(ls.items.get(KEY)).toBe(stored);
+  });
+
+  it('once the read works, the real records come back and the next save goes through', () => {
+    const { store, unlock } = lockedStart();
+    expect(store.retryRead()).toBe(false);
+    unlock();
+    expect(() => store.setSetting('haptics', false)).toThrow(store.READ_BACK); // worked out on the empty stand-in: refused once
+    expect(store.getData().businesses.length).toBe(good().businesses.length);
+    store.setSetting('haptics', false);
+    expect(saved().settings.haptics).toBe(false);
+    expect(saved().entries.length).toBe(good().entries.length);
+  });
+});
