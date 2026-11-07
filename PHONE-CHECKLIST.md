@@ -20,3 +20,14 @@ Tell Claude what looked wrong or felt slow (a screenshot helps).
 - [ ] Largest text size (Settings > Accessibility > Display & Text Size > Larger Text, slider to the end): nothing cut off or overlapping.
 - [ ] VoiceOver on: every button says what it does; amounts read as "money in" or "money out".
 - [ ] Airplane mode: everything still works (nothing needs the internet).
+
+## Only a phone can show these (the web tests cover the rest)
+- [ ] Share sheet: Export > Share quarter pack, Share all entries, and Settings > Save a backup each open the iPhone share sheet with a file that has a sensible name (e.g. `Plumbing-quarter-pack-2026-27.csv`). Save to Files, AirDrop it to the PC, and email it to yourself; each arrives whole. Cancel the sheet: nothing breaks and no message says it was sent.
+- [ ] File picker: Restore from a backup opens Files. Cancel: nothing happens, no message. Pick the backup you just saved: it asks first with the number of entries, then says how many came back. Pick a photo or a .csv: it says it isn't a Quarterbook backup and nothing changes. Pick an empty file: the same plain message.
+- [ ] Native date picker: Other date opens the iPhone wheel or calendar. Days after today can't be picked. Pick 5 April and 6 April and check the entry lands in the right tax year (Entries and Export).
+- [ ] Haptics: with Settings > Vibration on tap on, buttons and keypad keys give a light tap; turn it off and they stop. Nothing vibrates when a button is greyed out.
+- [ ] VoiceOver: greyed-out Save ("Type an amount") and "Type a name to start" are read as dimmed. Keypad keys read as numbers, "Decimal point" and "Delete last digit". Chips and the 25%/30% choices read as selected or not. Entry rows read as "money in" or "money out" with the amount. The "Entry deleted" bar's Undo can be reached before it goes.
+- [ ] Dynamic Type: at the largest Accessibility text size, the Quarter cards, the keypad, the category list, Export cards and Settings fit with nothing cut off; long names ("Plumbing and heating", "Flat 2, 14 Mill Lane") wrap rather than overlap the amount.
+- [ ] A full phone: with the iPhone storage nearly full, add an entry. It either saves or says "Couldn't save ... no room left"; it never says Saved and then loses the entry after the app is closed.
+- [ ] Mortgage interest: on a rental, add a cost as "Mortgage interest (homes)". The Quarter screen leaves it out of money out and says why; the property quarter pack has it in box 44 with the explanation line.
+- [ ] Year-end dates (change the iPhone date in Settings > General > Date & Time, then set it back): on 20 April, the Quarter screen shows Q4 due 7 May and Export opens on the year just ended, with the new year one tap away.
