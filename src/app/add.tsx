@@ -26,6 +26,8 @@ export default function Add() {
   const big = useBigText();
   const t = useToday(); // re-checked at midnight and on return to the app
   const editing = id ? d.entries.find(e => e.id === id) : undefined;
+  // A link to an entry that isn't there (an old link, a typo) says so, instead of opening a blank "New entry".
+  const [missing] = useState(() => !!id && !editing);
   const businesses = activeBusinesses(d);
   const startBiz = editing?.businessId ?? (businesses.find(b => b.id === d.settings.lastBusinessId) ?? businesses[0])?.id;
 
@@ -77,7 +79,18 @@ export default function Add() {
     }
   };
 
-  if (!biz) return null;
+  if (missing) {
+    return (
+      <SafeAreaView style={st.screen} edges={['top', 'left', 'right', 'bottom']}>
+        <View style={{ padding: 24, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
+          <Text style={st.headTitle} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>Entry not found</Text>
+          <Muted>That entry isn&apos;t in Quarterbook. It may have been deleted, or the link is out of date.</Muted>
+          <Button label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+  if (!biz || (id && !editing)) return null; // the entry was just deleted here and the screen is closing
 
   const catName = effective ? category(effective)!.name : 'Choose a category';
   const usedBefore = [...new Set(d.entries.filter(e => e.businessId === businessId && e.flow === flow).map(e => e.category))]

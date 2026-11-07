@@ -32,7 +32,7 @@ export default function Welcome() {
           <Body>Quarterbook keeps the records Making Tax Digital asks for, sorted into HMRC&apos;s own categories as you go.</Body>
           <Card style={{ gap: 6 }}>
             <Body>· No account and no bank login.</Body>
-            <Body>· Everything stays on this phone.</Body>
+            <Body>· Kept on this phone, not on any server.</Body>
             <Body>· Exporting your figures is always free.</Body>
           </Card>
           <Button label="Get started" big onPress={() => setStep(2)} />

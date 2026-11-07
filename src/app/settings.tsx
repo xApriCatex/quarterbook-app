@@ -46,7 +46,7 @@ export default function Settings() {
       <H2>Set aside for tax</H2>
       <Muted>The share of your profit the Quarter screen suggests putting aside. Many people use 20 to 30%.</Muted>
       <Chips>{SHARES.map(p => <Chip key={p} label={`${p}%`} on={d.settings.setAsidePct === p} onPress={() => attempt(() => setSetting('setAsidePct', p))} />)}</Chips>
-      <Muted>A rough guide to help you save, not tax advice.</Muted>
+      <Muted>A rough guide to help you save, not tax advice. Changes on this screen are saved straight away.</Muted>
 
       <Group>
         <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => attempt(() => setSetting('haptics', v))} />
@@ -60,8 +60,11 @@ export default function Settings() {
         <Row label="Restore from a backup" onPress={restore} />
         <Row label="Delete everything" danger onPress={wipe} />
       </Group>
+      <Group>
+        <Row label="Privacy policy" onPress={() => router.push('/privacy')} />
+      </Group>
       <View style={{ gap: 6 }}>
-        <Body>Your records stay on this phone. Quarterbook has no account, no bank connection and no tracking, and sends nothing anywhere unless you share a file.</Body>
+        <Body>Your records are kept on this phone (and in the phone&apos;s own backup, if it makes one). Quarterbook has no account, no bank connection and no tracking, and sends nothing anywhere unless you share a file.</Body>
         <Muted>Keep records for at least 5 years after the 31 January deadline for each tax year.</Muted>
       </View>
     </Screen>

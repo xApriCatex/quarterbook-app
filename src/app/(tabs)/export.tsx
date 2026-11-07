@@ -47,6 +47,7 @@ export default function Export() {
             {property ? <Muted>HMRC counts all your UK lets as one property business, so they share one update.</Muted> : null}
             <Button label="Share quarter pack" onPress={() => share(quarterPack(getData(), bs, year), `${safe(name)}-quarter-pack-${label}.csv`)}
               hint="A spreadsheet with each HMRC category, quarter by quarter and year to date" />
+            <Muted>For your quarterly update: each HMRC category, quarter by quarter and year to date.</Muted>
           </Card>
         );
       })}
@@ -54,7 +55,7 @@ export default function Export() {
       <Card>
         <H2>How to send your quarterly update</H2>
         <Body>1. Share the quarter pack to Files, email or your computer.</Body>
-        <Body>2. Open it in a bridging tool that sends spreadsheet figures to HMRC. My Tax Digital is free; VitalTax and 123 Sheets cost about £30 a year.</Body>
+        <Body>2. Open it in bridging software, which sends spreadsheet figures to HMRC. GOV.UK lists the recognised ones; some are free.</Body>
         <Body>3. Send the “to date” figures for the quarter you are reporting. Updates add up from 6 April.</Body>
         <Muted>Quarterbook keeps your records; it doesn&apos;t send anything to HMRC itself. Check the figures before you send them.</Muted>
       </Card>
@@ -63,10 +64,11 @@ export default function Export() {
         <H2>Everything</H2>
         <Button label={`Share all entries for ${label}`} kind="quiet" onPress={() => share(allEntries(getData(), year), `quarterbook-entries-${label}.csv`)}
           hint="One row per entry, for an accountant or your own spreadsheet" />
+        <Muted>One row per entry, for an accountant or your own spreadsheet.</Muted>
         <Button label="Save a backup" kind="quiet" onPress={async () => {
           try { await shareText(toBackup(getData()), `quarterbook-backup-${t}.json`, 'application/json'); } catch (e) { notify("Couldn't create the backup", (e as Error).message); }
         }} hint="Everything in Quarterbook as one file you can restore from Settings" />
-        <Muted>Your records live only on this phone. Save a backup to Files or iCloud Drive now and then.</Muted>
+        <Muted>Everything in Quarterbook as one file, to restore from Settings on this or a new phone. Quarterbook keeps no copy on any server, so save one to Files or iCloud Drive now and then.</Muted>
       </View>
     </Screen>
   );
