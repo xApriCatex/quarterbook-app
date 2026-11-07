@@ -121,7 +121,7 @@ test('the entry is saved even when remembering its source for next time fails', 
   ls.failFrom = ls.writes + 2; // the entry write works, the lastBusinessId write fails
   const e = store.saveEntry(input);
   expect(saved().entries.map((x: { id: string }) => x.id)).toContain(e.id);
-  expect(store.getData().entries[0].id).toBe(e.id);
+  expect(store.getData().entries.find(x => x.id === e.id)).toEqual(e);
 });
 
 test('damaged stored data: good rows shown, a copy kept aside, and the next save does not destroy the copy', () => {

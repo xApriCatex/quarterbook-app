@@ -144,6 +144,9 @@ describe('tax year, quarters and due dates at every boundary', () => {
   });
   test('tax years offered for export', () => {
     expect(taxYearsWithData([entry({ date: '2025-04-05' }), entry({ date: '2026-04-06' })], '2026-11-07')).toEqual([2026, 2024]);
+    // a first-timer starting on 10 April: Export opens on last year (its update is still due) but must still offer this year
+    expect(taxYearsWithData([entry({ date: '2027-04-10' })], '2027-04-10')).toEqual([2027, 2026]);
+    expect(taxYearsWithData([], '2027-05-08')).toEqual([2027]);
   });
 });
 

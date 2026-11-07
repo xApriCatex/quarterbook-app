@@ -1,6 +1,6 @@
 // The records and the rules that turn them into totals. Pure functions only, so they can be tested on Windows.
 import { type BusinessKind, category, type Flow } from './categories';
-import { addDays, quarters, taxYearOf, taxYearRange } from './taxyear';
+import { addDays, exportYear, quarters, taxYearOf, taxYearRange } from './taxyear';
 
 export type Business = { id: string; name: string; kind: BusinessKind; archived: boolean; sort: number; createdAt: number };
 
@@ -109,6 +109,7 @@ export function rememberedCategory(entries: Entry[], businesses: Business[], tit
 export function taxYearsWithData(entries: Entry[], todayDate: string): number[] {
   const ys = new Set(entries.map(e => taxYearOf(e.date)));
   ys.add(taxYearOf(todayDate));
+  ys.add(exportYear(todayDate)); // up to 7 May last year's update is still due, so Export must be able to show both
   return [...ys].sort((a, b) => b - a);
 }
 
