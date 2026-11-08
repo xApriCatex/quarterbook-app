@@ -6,7 +6,7 @@ import { attempt } from '@/components/attempt';
 import { confirm, notify } from '@/components/confirm';
 import { Body, Chip, Chips, Group, H2, Muted, Row, Screen, SwitchRow } from '@/components/ui';
 import { fromBackup, toBackup } from '@/lib/backup';
-import { pickText, shareText } from '@/lib/share';
+import { clearFiles, pickText, shareText } from '@/lib/share';
 import { deleteEverything, getData, replaceAllData, setSetting, useData } from '@/lib/store';
 import { today } from '@/lib/taxyear';
 
@@ -31,9 +31,12 @@ export default function Settings() {
   };
 
   const wipe = async () => {
-    if (!(await confirm('Delete everything?', `This removes all ${n} entries and your income sources from this phone. Save a backup first if you might need them; HMRC expects records to be kept for 5 years.`, 'Continue'))) return;
+    if (!(await confirm('Delete everything?', `This removes all ${n} entries and your income sources from this phone. Save a backup first if you might need them; HMRC expects records to be kept for at least 5 years after the 31 January deadline for each tax year. Files you already shared or saved elsewhere are not touched.`, 'Continue'))) return;
     if (await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything')) {
-      if (attempt(() => deleteEverything(), "Couldn't delete")) router.replace('/welcome');
+      if (attempt(() => deleteEverything(), "Couldn't delete")) {
+        clearFiles();
+        router.replace('/welcome');
+      }
     }
   };
 
