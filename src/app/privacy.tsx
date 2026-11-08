@@ -17,7 +17,7 @@ export default function Privacy() {
       <Body>Quarterbook asks for no permissions. Restoring a backup uses the phone&apos;s own file picker, which shows only the file you choose.</Body>
 
       <H2>Deleting your data</H2>
-      <Body>Settings, then Delete everything, removes it all from this phone. Deleting the app does the same.</Body>
+      <Body>Settings, then Delete everything, removes your records and the app's own copies of any exports from this phone. Deleting the app does the same. Files you already shared or saved elsewhere, and your phone's own backups, are not touched.</Body>
 
       <Muted>Last updated 7 November 2026.</Muted>
     </Screen>
