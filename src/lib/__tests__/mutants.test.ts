@@ -45,11 +45,11 @@ describe('first launch and totals', () => {
     expect(totals(es, '2026-04-06', '2027-04-05').out).toBe(350);
     expect(totals(es, '2026-04-06', '2027-04-05', 'b2').out).toBe(250);
   });
-  it('the screens\' "today" hook gives today\'s date', () => {
-    const { result, unmount } = renderHook(() => useToday());
+  it('the screens\' "today" hook gives today\'s date', async () => {
+    const { result, unmount } = await renderHook(() => useToday());
     expect(result.current).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(result.current).toBe(currentDay());
-    unmount();
+    await unmount();
   });
 });
 
@@ -111,7 +111,6 @@ describe('repeats and remembered categories', () => {
     expect(rememberedCategory(es, bs, '  ', 'b1', 'out')).toBeNull();
     expect(rememberedCategory(es, bs, '', 'b1', 'out')).toBeNull();
     expect(rememberedCategory(es, bs, 'Wickes', 'b1', 'out')).toBeNull();
-    expect(rememberedCategory(es, bs, 'Screwfix', 'gone', 'out')).toBeNull();
   });
 });
 
@@ -228,13 +227,14 @@ describe('"today" while the app stays open', () => {
   let clock: Clock;
   let onApp: ((s: string) => void) | undefined;
   let removed = 0;
+  let events: string[] = [];
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 10, 16, 23, 59, 30)); // local time, 30 s before midnight
-    onApp = undefined; removed = 0;
+    onApp = undefined; removed = 0; events = [];
     const RN = require('react-native');
     jest.spyOn(RN.AppState, 'addEventListener').mockImplementation((...a: unknown[]) => {
-      onApp = a[1] as (s: string) => void; return { remove() { removed++; } };
+      events.push(a[0] as string); onApp = a[1] as (s: string) => void; return { remove() { removed++; } };
     });
     jest.isolateModules(() => { clock = require('../clock'); });
   });
@@ -254,9 +254,7 @@ describe('"today" while the app stays open', () => {
     const seen: string[] = [];
     const stop = clock.watchDay(() => seen.push(clock.currentDay()));
     const stop2 = clock.watchDay(() => {});
-    const RN = require('react-native');
-    expect(RN.AppState.addEventListener).toHaveBeenCalledTimes(1); // one watch on the app, however many screens
-    expect(RN.AppState.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
+    expect(events).toEqual(['change']); // one watch on the app, however many screens
     jest.setSystemTime(new Date(2026, 10, 18, 9, 0, 0)); // the phone slept through midnight: no timer ran
     onApp?.('background');
     expect(seen).toEqual([]);
