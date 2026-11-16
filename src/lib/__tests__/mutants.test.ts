@@ -7,8 +7,10 @@ import { fromBackup, toBackup } from '../backup';
 import { allEntries, quarterPack } from '../csv';
 import {
   type Business, byNewest, checkData, checkSettings, DEFAULT_SETTINGS, type Entry, isBusiness, isEntry, isRealDate, MAX_PENCE,
-  recents, rememberedCategory, setAside,
+  recents, rememberedCategory, setAside, totals,
 } from '../model';
+import { renderHook } from '@testing-library/react-native';
+import { currentDay, useToday } from '../clock';
 import { padDisplay, press, textToPence } from '../money';
 import { fmtMonth, inDays, quarterOf } from '../taxyear';
 import { fixture } from './fixtures/golden-data';
@@ -34,6 +36,21 @@ describe('the exports, cell for cell', () => {
   it('the UK lets\' quarter pack, both flats together', () => expect(quarterPack(d, [d.businesses[1], d.businesses[2]], 2026)).toBe(golden.lets));
   it('every entry, oldest first, same day in the order added', () => expect(allEntries(d)).toBe(golden.all));
   it('one tax year\'s entries', () => expect(allEntries(d, 2026)).toBe(golden.year));
+});
+
+describe('first launch and totals', () => {
+  it('a new install starts on the welcome screens, not past them', () => expect(DEFAULT_SETTINGS.onboarded).toBe(false));
+  it('totals with no income source picked count every source', () => {
+    const es = [entry({ amount: 100 }), entry({ id: 'f', businessId: 'b2', amount: 250 })];
+    expect(totals(es, '2026-04-06', '2027-04-05').out).toBe(350);
+    expect(totals(es, '2026-04-06', '2027-04-05', 'b2').out).toBe(250);
+  });
+  it('the screens\' "today" hook gives today\'s date', () => {
+    const { result, unmount } = renderHook(() => useToday());
+    expect(result.current).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(result.current).toBe(currentDay());
+    unmount();
+  });
 });
 
 describe('lists in the right order', () => {
@@ -86,10 +103,13 @@ describe('repeats and remembered categories', () => {
       entry({ title: 'Screwfix', category: 'pr.repairs', businessId: 'b2', createdAt: 9 }),
       entry({ title: 'Screwfix', category: 'se.turnover', flow: 'in', createdAt: 10 }),
       entry({ title: 'Screwfix', category: 'se.other', createdAt: 3 }), // same time as the office one: the first seen stays
+      entry({ title: '', category: 'se.travel', createdAt: 20 }), // a blank description never "remembers" anything
+      entry({ title: 'Screwfix', category: 'se.travel', businessId: 'gone', createdAt: 30 }), // a source no longer listed
     ];
     expect(rememberedCategory(es, bs, ' SCREWFIX', 'b1', 'out')).toBe('se.office');
     expect(rememberedCategory(es, bs, 'Screwfix', 'b2', 'out')).toBe('pr.repairs');
     expect(rememberedCategory(es, bs, '  ', 'b1', 'out')).toBeNull();
+    expect(rememberedCategory(es, bs, '', 'b1', 'out')).toBeNull();
     expect(rememberedCategory(es, bs, 'Wickes', 'b1', 'out')).toBeNull();
     expect(rememberedCategory(es, bs, 'Screwfix', 'gone', 'out')).toBeNull();
   });
@@ -192,7 +212,7 @@ describe('Undo after deleting an entry', () => {
     jest.isolateModules(() => { again = require('../store'); });
     expect(again.getData().entries.map(e => e.title).sort()).toEqual(['mid', 'new', 'old']);
   });
-  it('does nothing if the entry\'s income source has gone since', () => {
+  it('a restore in between drops the Undo, so it cannot bring back an entry from the old book', () => {
     const b = store.saveBusiness({ name: 'Plumbing', kind: 'self' });
     const e = store.saveEntry({ businessId: b.id, flow: 'out', amount: 500, date: '2026-05-01', category: 'se.repairs', title: 'x', note: '' });
     store.removeEntry(e.id);
@@ -234,6 +254,9 @@ describe('"today" while the app stays open', () => {
     const seen: string[] = [];
     const stop = clock.watchDay(() => seen.push(clock.currentDay()));
     const stop2 = clock.watchDay(() => {});
+    const RN = require('react-native');
+    expect(RN.AppState.addEventListener).toHaveBeenCalledTimes(1); // one watch on the app, however many screens
+    expect(RN.AppState.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
     jest.setSystemTime(new Date(2026, 10, 18, 9, 0, 0)); // the phone slept through midnight: no timer ran
     onApp?.('background');
     expect(seen).toEqual([]);

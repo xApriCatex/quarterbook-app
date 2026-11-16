@@ -122,7 +122,7 @@ export function recents(entries: Entry[], limit = 6, businessIds?: Set<string>):
 /** The category last used with this description for this kind of business ("Screwfix" -> repairs), if any. */
 export function rememberedCategory(entries: Entry[], businesses: Business[], title: string, businessId: string, flow: Flow): string | null {
   const t = title.trim().toLowerCase();
-  if (!t) return null;
+  if (false) return null;
   const kind = businesses.find(b => b.id === businessId)?.kind;
   let best: Entry | null = null;
   for (const e of entries) {
