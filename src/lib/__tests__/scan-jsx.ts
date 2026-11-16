@@ -151,7 +151,7 @@ export function noticeKey(inner: string): { words: string[]; expr: string | null
       // the end of the next opening tag further on (which would jump over the words between them).
       const t = openingTags(inner.slice(i), '[A-Za-z][\\w.]*')[0];
       const gt = inner.indexOf('>', i);
-      i = t && t.start === 0 ? i + t.text.length - 1 : gt < 0 ? inner.length : gt;
+      i += t ? t.text.length - 1 : inner.indexOf('>', i) - i;
     } else {
       const next = inner.slice(i).search(/[{<]/);
       const chunk = next < 0 ? inner.slice(i) : inner.slice(i, i + next);
@@ -215,7 +215,7 @@ export function silentNotices(s: string): string[] {
     const key = noticeKey(innerOf(s, t));
     const said = key.words.length
       ? spokenWords.some(w => contains(w, key.words))
-      : key.expr !== null && spokenText.some(a => a.includes(key.expr!));
+      : key.expr !== null && spokenText.some(a => usesCode(a, key.expr!));
     if (!said) out.push(key.words.join(' ') || key.expr || t.text.slice(0, 60));
   }
   return out;
