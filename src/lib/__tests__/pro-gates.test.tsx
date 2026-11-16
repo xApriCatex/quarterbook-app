@@ -126,9 +126,34 @@ describe('Pro gate: the photo buttons on the Add screen', () => {
     expect(screen.queryByLabelText(big, all)).toBeNull(); // the switcher's picture shows no receipt
     await act(async () => { handlers.forEach(h => h('background')); });
     expect(screen.queryByLabelText('Close the photo', all)).toBeNull(); // locked: the photo's window is gone, Unlock is reachable
-    expect(screen.getByText('Quarterbook is locked')).toBeTruthy();
+    expect(screen.getAllByText('Quarterbook is locked').length).toBeGreaterThan(0);
     await act(async () => { expect(await lock.setLock(false)).toBe(true); });
     mockParams = {};
+    spy.mockRestore();
+  });
+  it('lock on: the entry sheet (its own window on iOS) draws the cover itself, and Unlock works from inside it (Codex r3)', async () => {
+    const { AppState } = require('react-native');
+    const { LockGate } = require('../../components/lock-gate');
+    const handlers: ((s: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
+    mockPro = true;
+    await render(<LockGate><Add /></LockGate>);
+    await act(async () => { expect(await lock.setLock(true)).toBe(true); });
+    const all = { includeHiddenElements: true };
+    expect(screen.queryAllByTestId('lock-cover', all)).toHaveLength(0);
+    await act(async () => { handlers.forEach(h => h('inactive')); });
+    // One cover from the gate, one drawn by the sheet: on a phone the sheet sits above the gate's cover, so only its own hides it.
+    expect(screen.getAllByTestId('lock-cover', all)).toHaveLength(2);
+    await act(async () => { handlers.forEach(h => h('background')); });
+    const unlock = screen.getAllByRole('button', { name: 'Unlock', ...all });
+    expect(unlock).toHaveLength(2);
+    mockAuth.success = false; // back in the app, the automatic Face ID ask is cancelled: still locked
+    await act(async () => { handlers.forEach(h => h('active')); });
+    expect(screen.getAllByTestId('lock-cover', all)).toHaveLength(2);
+    mockAuth.success = true;
+    await act(async () => { fireEvent.press(screen.getAllByRole('button', { name: 'Unlock', ...all })[1]); });
+    expect(screen.queryAllByTestId('lock-cover', all)).toHaveLength(0);
+    await act(async () => { expect(await lock.setLock(false)).toBe(true); });
     spy.mockRestore();
   });
 });

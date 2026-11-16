@@ -4,12 +4,23 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
+import { LockCover } from '@/components/lock-gate';
 import { Notices } from '@/components/notices';
 import { Body, Button, Card, Field, Muted, Screen, Segmented, Title } from '@/components/ui';
 import type { BusinessKind } from '@/lib/categories';
 import { saveBusiness, setSetting, useData } from '@/lib/store';
 
-export default function Welcome() {
+// iOS shows this screen in a window of its own, above the app lock's cover: it draws the cover itself (rule 42x).
+export default function WelcomeScreen() {
+  return (
+    <View style={{ flex: 1 }}>
+      <Welcome />
+      <LockCover />
+    </View>
+  );
+}
+
+function Welcome() {
   const d = useData();
   const [step, setStep] = useState(d.businesses.length ? 2 : 1);
   const [name, setName] = useState('');

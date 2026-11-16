@@ -6,6 +6,7 @@ import { Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { attempt } from '@/components/attempt';
+import { LockCover } from '@/components/lock-gate';
 import { confirm, notify } from '@/components/confirm';
 import { DateField } from '@/components/date-field';
 import { Keypad } from '@/components/keypad';
@@ -21,7 +22,17 @@ import { addDays, fmtWeekday } from '@/lib/taxyear';
 import { useToday } from '@/lib/clock';
 import { F, NUM, themed, useC } from '@/theme';
 
-export default function Add() {
+// iOS shows this screen in a window of its own, above the app lock's cover: it draws the cover itself (rule 42x).
+export default function AddScreen() {
+  return (
+    <View style={{ flex: 1 }}>
+      <Add />
+      <LockCover />
+    </View>
+  );
+}
+
+function Add() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const d = useData();
   const st = useSt();

@@ -14,11 +14,10 @@ type Gate = 'checking' | 'locked' | 'open';
 // Screens that float above the gate in their own native window (the full-size receipt is a Modal) cannot be covered by
 // the gate's own view, so they read this and cover or close themselves: covered = the switcher's picture must show
 // nothing; locked = the book is shut until Face ID, so the floating screen steps aside to leave the Unlock button reachable.
-const Cover = createContext({ covered: false, locked: false });
+const Cover = createContext({ covered: false, locked: false, retry: () => {} });
 export const useLockCover = () => useContext(Cover);
 
 export function LockGate({ children }: { children: ReactNode }) {
-  const c = useC();
   const [gate, setGate] = useState<Gate>('checking');
   const [paused, setPaused] = useState(false);
   const on = useRef(false);
@@ -64,21 +63,34 @@ export function LockGate({ children }: { children: ReactNode }) {
   }, [tryUnlock]);
 
   const covered = gate !== 'open' || paused;
+  const value = { covered, locked: gate === 'locked', retry: () => void tryUnlock() };
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={covered}>
-        <Cover.Provider value={{ covered, locked: gate !== 'open' }}>{children}</Cover.Provider>
+        <Cover.Provider value={value}>{children}</Cover.Provider>
       </View>
-      {covered ? (
-        <View style={[StyleSheet.absoluteFill, st.cover, { backgroundColor: c.bg }]} accessibilityViewIsModal>
-          {gate === 'locked' ? (
-            <>
-              <Title>Quarterbook is locked</Title>
-              <Body>Use Face ID or your passcode to open your records.</Body>
-              <Button label="Unlock" big onPress={() => void tryUnlock()} hint="Asks for Face ID or your passcode" />
-            </>
-          ) : null}
-        </View>
+      <Cover.Provider value={value}><LockCover /></Cover.Provider>
+    </View>
+  );
+}
+
+/**
+ * The cover itself. LockGate draws it over the main view; every screen iOS shows in a window of its own (a `modal` or
+ * `fullScreenModal` route, which sits above LockGate's view) draws it too, as its last child (rule 42x). While locked
+ * it carries the Unlock button, so a sheet left open is never in the way and nothing typed in it is lost.
+ */
+export function LockCover() {
+  const c = useC();
+  const { covered, locked, retry } = useLockCover();
+  if (!covered) return null;
+  return (
+    <View testID="lock-cover" style={[StyleSheet.absoluteFill, st.cover, { backgroundColor: c.bg }]} accessibilityViewIsModal>
+      {locked ? (
+        <>
+          <Title>Quarterbook is locked</Title>
+          <Body>Use Face ID or your passcode to open your records.</Body>
+          <Button label="Unlock" big onPress={retry} hint="Asks for Face ID or your passcode" />
+        </>
       ) : null}
     </View>
   );
