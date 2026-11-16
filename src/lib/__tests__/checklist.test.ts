@@ -91,9 +91,15 @@ describe('rule 6: no promise the phone can break', () => {
     const p = join(dir, f);
     return statSync(p).isDirectory() ? (f === '__tests__' ? [] : files(p)) : /\.tsx?$/.test(f) ? [p] : [];
   });
+  const promisesTooMuch = (s: string) => /stays on this phone|only on this phone|never leaves|stay on this phone/i.test(s);
+  test('41z: the check catches the promise and passes honest wording', () => {
+    expect(promisesTooMuch('Your records stay on this phone.')).toBe(true);
+    expect(promisesTooMuch('Nothing ever leaves... it never leaves your iPhone')).toBe(true);
+    expect(promisesTooMuch('Your records are kept on this iPhone and in its iCloud Backup.')).toBe(false);
+  });
   test('screens never say records stay only on the phone (iCloud Backup copies them)', () => {
     const src = join(__dirname, '..', '..');
-    const bad = files(src).filter(p => /stays on this phone|only on this phone|never leaves|stay on this phone/i.test(readFileSync(p, 'utf8')));
+    const bad = files(src).filter(p => promisesTooMuch(readFileSync(p, 'utf8')));
     expect(bad).toEqual([]);
   });
 });
