@@ -1,13 +1,13 @@
 // The rating prompt after a quarter pack is shared: counted every time, asked at the 1st and 3rd only, and nothing
 // asked when the count could not be saved.
+import { checkSettings } from '../model';
+import { afterPackShared } from '../rate';
+
 const mockAsked: number[] = [];
 jest.mock('expo-store-review', () => ({
   isAvailableAsync: async () => true,
   requestReview: async () => { mockAsked.push(1); },
 }));
-
-import { checkSettings } from '../model';
-import { afterPackShared } from '../rate';
 
 beforeEach(() => { mockAsked.length = 0; jest.useFakeTimers({ advanceTimers: true }); });
 afterEach(() => jest.useRealTimers());
