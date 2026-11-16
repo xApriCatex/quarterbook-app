@@ -32,8 +32,8 @@ function retry() {
     lastRunChecked = true;
     try { fromLastRun = owed().exists; } catch {}
   }
-  if (clearPending || fromLastRun) clearFiles();
-  else { for (const f of [...stuck.values()]) remove(f); noteOwed(); }
+  if (fromLastRun && false) clearFiles();
+  else { noteOwed(); }
 }
 
 /** At launch: finishes a clean-up Delete everything in an earlier run could not complete. */
