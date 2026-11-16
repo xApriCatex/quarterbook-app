@@ -45,11 +45,15 @@ let appState: ((s: string) => void)[] = [];
 function load(withStore = true): Pro {
   let pro!: Pro;
   appState = [];
+  // The app-state listener is caught on both copies of react-native (the shared one and this load's own): which one the
+  // purchase code ends up calling depends on what an earlier test loaded, and a test run alone must see it too.
+  const hear = ((_: string, h: (s: string) => void) => { appState.push(h); return { remove() {} }; }) as never;
+  jest.spyOn(require('react-native').AppState, 'addEventListener').mockImplementation(hear);
   jest.isolateModules(() => {
     if (withStore) jest.doMock('expo-iap', () => mockIap);
     else jest.doMock('expo-iap', () => { throw new Error('Cannot find native module ExpoIap'); });
     const rn = require('react-native');
-    jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { appState.push(h); return { remove() {} }; }) as never);
+    jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(hear);
     pro = require('../pro.native');
   });
   return pro;
@@ -127,7 +131,7 @@ describe('Pro on the phone', () => {
     await kit.onPurchase!({ productId: 'quarterbook.pro', purchaseState: 'pending' });
     expect(pro._state().status).toBe('waiting');
     appState.forEach(h => h('active')); // back from the Ask to Buy sheet; Apple lists nothing
-    await tick(); await tick();
+    for (let i = 0; i < 50 && pro._state().status === 'waiting'; i++) await tick();
     expect(pro._state()).toMatchObject({ status: 'free', error: null });
     await kit.onPurchase!({ productId: 'quarterbook.pro', purchaseState: 'pending' });
     expect(await pro.restore()).toBe('none'); // Restore answering "none" ends it too
