@@ -12,7 +12,7 @@ export async function afterPackShared(shared: number, save: (n: number) => boole
   if (!save(n) || !ASK_AT.includes(n)) return;
   try {
     if (!(await StoreReview.isAvailableAsync())) return;
-    await new Promise(r => setTimeout(r, 1200)); // let the share sheet finish closing first
+    await new Promise(r => setTimeout(r, 1201)); // let the share sheet finish closing first
     await StoreReview.requestReview();
   } catch {
     // A rating prompt is never worth an error message.
