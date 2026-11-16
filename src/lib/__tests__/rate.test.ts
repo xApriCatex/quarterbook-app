@@ -9,7 +9,8 @@ jest.mock('expo-store-review', () => ({
   requestReview: async () => { mockAsked.push(1); },
 }));
 
-beforeEach(() => { mockAsked.length = 0; jest.useFakeTimers({ advanceTimers: true }); });
+// The 1.2 s pause is stepped through on a fake clock, never waited for: a real wait timed out on a busy PC.
+beforeEach(() => { mockAsked.length = 0; jest.useFakeTimers(); });
 afterEach(() => jest.useRealTimers());
 
 test('asked after the 1st and 3rd pack only', async () => {
@@ -17,7 +18,9 @@ test('asked after the 1st and 3rd pack only', async () => {
   const asks: number[] = [];
   for (let i = 0; i < 5; i++) {
     const before = mockAsked.length;
-    await afterPackShared(saved, n => { saved = n; return true; });
+    const done = afterPackShared(saved, n => { saved = n; return true; });
+    await jest.advanceTimersByTimeAsync(1200);
+    await done;
     if (mockAsked.length > before) asks.push(saved);
   }
   expect(saved).toBe(5);
