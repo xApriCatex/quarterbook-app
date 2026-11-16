@@ -16,7 +16,7 @@ const { DateField: WebField } = jest.requireActual('../../components/date-field.
 
 const TODAY = '2026-11-16';
 
-type Node = { type: string; props: Record<string, any>; queryAll: (f: (n: Node) => boolean) => Node[] }; // eslint-disable-line @typescript-eslint/no-explicit-any -- host props as rendered
+type Node = { type: string; props: Record<string, any>; queryAll: (f: (n: Node) => boolean) => Node[] };
 /** The one host element of this type that was drawn. */
 const only = (root: unknown, type: string): Node => {
   const found = (root as Node).queryAll(n => n.type === type);
