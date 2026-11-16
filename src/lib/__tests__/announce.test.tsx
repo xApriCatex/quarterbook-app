@@ -68,6 +68,13 @@ describe('screens with live regions speak on iOS', () => {
     expect(silentNotices(bar('Entry deleted. Undo is available.'))).toEqual([]);
     expect(silentNotices(bar('Saved.'))).toEqual(['Entry deleted Undo']);
   });
+  it('42u: a notice that opens with a value is keyed by it, and only a whole match of it counts', () => {
+    const shown = (said: string) =>
+      `AccessibilityInfo.announceForAccessibility(${said});\n<View accessibilityLiveRegion="polite"><Text>{msg}</Text><Button title="OK" /></View>`;
+    expect(silentNotices(shown('msg'))).toEqual([]);
+    expect(silentNotices(shown('message'))).toEqual(['msg']);
+    expect(silentNotices(shown('this.msg2'))).toEqual(['msg']);
+  });
   it('42u: a reason far above a notice does not cover it', () => {
     const far = '// no-announce: shown with the button\n' + '\n'.repeat(10) + '<Text accessibilityLiveRegion="polite">{msg}</Text>';
     expect(silentNotices(far)).toEqual(['msg']);
