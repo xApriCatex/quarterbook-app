@@ -14,6 +14,8 @@ export type Category = {
   box: string;
   mtd: string;
   disallowable?: boolean; // HMRC doesn't let this reduce your tax
+  disallowBox?: string; // where the part HMRC doesn't allow is reported (the whole amount, for client entertaining)
+  disallowMtd?: string;
   credit?: boolean; // not taken off profit: it earns a basic-rate (20%) tax reduction instead, within HMRC's limits (homes' mortgage interest)
 };
 
@@ -30,7 +32,8 @@ export const CATEGORIES: Category[] = [
   { code: 'se.repairs', kind: 'self', flow: 'out', name: 'Repairs and maintenance', hint: 'Fixing tools, equipment or premises', box: '22', mtd: 'periodExpenses.maintenanceCosts' },
   { code: 'se.office', kind: 'self', flow: 'out', name: 'Phone, software and office', hint: 'Phone bill, stationery, postage, apps', box: '23', mtd: 'periodExpenses.adminCosts' },
   { code: 'se.advertising', kind: 'self', flow: 'out', name: 'Advertising and marketing', hint: 'Ads, website, business cards', box: '24', mtd: 'periodExpenses.advertisingCosts' },
-  { code: 'se.entertainment', kind: 'self', flow: 'out', name: 'Client entertaining', hint: "Recorded, but HMRC doesn't let it reduce your tax", box: '24', mtd: 'periodExpenses.businessEntertainmentCosts', disallowable: true },
+  { code: 'se.entertainment', kind: 'self', flow: 'out', name: 'Client entertaining', hint: "Recorded, but HMRC doesn't let it reduce your tax", box: '24', mtd: 'periodExpenses.businessEntertainmentCosts', disallowable: true,
+    disallowBox: '39', disallowMtd: 'periodDisallowableExpenses.businessEntertainmentCostsDisallowable' },
   { code: 'se.interest', kind: 'self', flow: 'out', name: 'Loan interest', hint: 'Interest on business loans', box: '25', mtd: 'periodExpenses.interestOnBankOtherLoans' },
   { code: 'se.bank', kind: 'self', flow: 'out', name: 'Bank and card charges', hint: 'Account fees, card fees, PayPal and Stripe fees', box: '26', mtd: 'periodExpenses.financeCharges' },
   { code: 'se.badDebts', kind: 'self', flow: 'out', name: 'Unpaid invoices written off', hint: 'Money you counted as earned but never got', box: '27', mtd: 'periodExpenses.irrecoverableDebts' },

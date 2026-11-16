@@ -61,7 +61,7 @@ export default function Export() {
         <H2>How to send your quarterly update</H2>
         <Body>1. Share the quarter pack to Files, email or your computer.</Body>
         <Body>2. Open it in bridging software, which sends spreadsheet figures to HMRC. GOV.UK lists the recognised ones; some are free.</Body>
-        <Body>3. Send the “to date” figures for the quarter you are reporting. Updates add up from 6 April.</Body>
+        <Body>3. Send the “to date” figures for the quarter you are reporting. Updates add up from 6 April, in HMRC&apos;s standard quarters (not calendar quarters).</Body>
         <Muted>Quarterbook keeps your records; it doesn&apos;t send anything to HMRC itself. Check the figures before you send them.</Muted>
       </Card>
 

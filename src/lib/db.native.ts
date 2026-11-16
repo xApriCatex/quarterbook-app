@@ -79,3 +79,19 @@ export function replaceAll(d: Data) {
     Object.entries(d.settings).forEach(([k, val]) => putSetting(k, val));
   });
 }
+
+/**
+ * Delete everything. A plain DELETE leaves the old rows readable in the file's free pages and in the write-ahead log, so the
+ * delete overwrites them (secure_delete), then the file is rebuilt (VACUUM) and the log emptied (checkpoint TRUNCATE).
+ */
+export function wipe(d: Data) {
+  const db = open();
+  db.execSync('PRAGMA secure_delete = ON');
+  replaceAll(d);
+  problem = 0;
+  // The records are already gone; a file still busy here is rebuilt on a later wipe, so this never undoes the delete.
+  try {
+    db.execSync('VACUUM');
+    db.execSync('PRAGMA wal_checkpoint(TRUNCATE)');
+  } catch (e) { console.warn('storage tidy', e); }
+}

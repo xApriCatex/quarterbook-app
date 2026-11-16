@@ -278,3 +278,41 @@ describe('rule 41g: a repaired value is counted, never quietly defaulted', () =>
     expect(store.unreadableAtStart()).toBe(1);
   });
 });
+
+describe('blind-spot passes, 2026-11-16', () => {
+  test('42i: Delete everything also removes the copy of damaged data kept aside, and clears the "couldn\'t be read" bar', () => {
+    const { store } = start('{"businesses":[{"id":"b1"');
+    expect(ls.getItem(RESCUE)).not.toBeNull();
+    store.deleteEverything();
+    expect(ls.getItem(RESCUE)).toBeNull();
+    expect(saved().entries).toEqual([]);
+    expect(store.unreadableAtStart()).toBe(0);
+    expect(store.useNotices).toBeDefined();
+  });
+
+  test('42i: a delete refused because the saved records could not be read changes nothing, the next one deletes all', () => {
+    const { store } = start(JSON.stringify(good()));
+    const real = ls.getItem;
+    ls.getItem = () => { throw new DOMException('SecurityError'); }; // storage locked while the app starts
+    let locked!: Store;
+    jest.isolateModules(() => { locked = require('../store'); });
+    expect(() => locked.deleteEverything()).toThrow(locked.READ_FAILED);
+    ls.getItem = real; // released
+    expect(() => locked.deleteEverything()).toThrow(locked.READ_BACK); // worked out on the stand-in: told to do it again
+    expect(saved().entries.length).toBeGreaterThan(0);
+    locked.deleteEverything();
+    expect(saved().entries).toEqual([]);
+    expect(store.getData).toBeDefined();
+  });
+
+  test('B8: the phone clock moved back an hour does not keep "Entry deleted. Undo" or a flash up for ever', () => {
+    const { store } = start(JSON.stringify(good()));
+    store.removeEntry('e1');
+    const at = Date.now();
+    expect(store.recentlyDeleted(at + 500)).not.toBeNull();
+    expect(store.recentlyDeleted(at - 900)).not.toBeNull(); // the bar's own once-a-second tick can lag
+    expect(store.recentlyDeleted(at - 3_600_000)).toBeNull();
+    store.setFlash('Saved');
+    expect(store.lastFlash(Date.now() - 3_600_000)).toBeNull();
+  });
+});

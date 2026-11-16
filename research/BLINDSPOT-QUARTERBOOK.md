@@ -1,0 +1,33 @@
+# Blind-spot passes: Quarterbook (B1-B12 of PLAYBOOK-blindspots.md, rules 42b/42c/42f/42h/42i/42j)
+
+Run 2026-11-16 on the unreleased code (Pro unlock not built, not tested). Each fix's test was proved to fail with that
+fix put back to the old code by a script, then the file restored byte for byte (`git diff --stat` unchanged).
+
+| Pass | Result | Proof |
+|---|---|---|
+| B1 fallbacks on device | Clean: every demo/fallback path in the source is behind `Platform.OS === 'web'` (the web preview); the iOS production bundle (`expo export`, Hermes) has no TODO/FIXME, keys, emails, preview-only keys or `console.log` (its "localhost" and `__DEV__` strings are expo-router / React Native library text) | export of 2026-11-16, string scan of `entry-*.hbc` |
+| B2 secrets / logs | Clean: every commit of the app (48), the public site repo (2) and the App Pipeline repo holding the store folder (200, no remote) scanned for keys, tokens, key files and emails. Only the intended support address is public | `git log --all -p` scan, 2026-11-16 |
+| B3 tests that prove nothing | STRYKER_RESULT | `stryker.strict.conf.json`, `reports/mutation/strict.json` |
+| B4 upgrade from the live version | n/a: not released, no live version to upgrade from (42c the same) | |
+| B5 phone-only paths | Not proven: no TestFlight build or robot run yet. SQLite paths covered by an in-memory fake of expo-sqlite | `db-native.test.ts` |
+| B6 store products | n/a: no in-app purchase exists yet (Pro unlock is a later step) | |
+| B7 region and calendar | Pass: amounts are typed only on the app's own number pad (no comma-decimal parsing); text fields are names and notes only; every date and money formatter is pinned to en-GB, Gregorian, UTC (42e, run earlier today). Full suite passes in UTC+14, UTC-11, a half-hour zone and a half-hour-DST zone | 42h below |
+| B8 boundaries, clock | Fixed: "Entry deleted. Undo" and "Saved" stayed on screen (and Undo stayed live) for as long as the clock had been moved back, because their age went negative. Now they go after their few seconds whichever way the clock moved. Quarter boundaries 5/6 April and 5/6 July, deadlines 7 Aug/Nov/Feb/May, "next update" on the deadline day and the day after all checked against gov.uk. Calendar update periods: the app does not offer them; the quarter pack now says plainly its quarters are the standard ones (see B12) | `clock-back.test.tsx`, `store.test.ts` (clock moved back), `hmrc-oracle.test.ts` |
+| B9 scale | Pass: 40,000 entries over seven tax years, three income sources (15 a day); Home's figures, repeats, year list, opening checks and the full export all within budget. Fixture amounts stay under the pad's cap, density is a realistic heavy user (42j) | `scale.test.ts` |
+| B10 links and mail | Support and privacy URLs answer 200. ico.org.uk/make-a-complaint refuses scripts (403 to curl and WebFetch); not proven by script, opens in a browser. Support mailbox not checked (owner sign-in) | curl, 2026-11-16 |
+| B11 privacy page and listing vs features | Fixed in code to match the page: the page says Delete everything removes your records; on the phone the deleted rows stayed readable in the database file's free pages and write-ahead log, and on the web preview the damaged-save copy and the problem count survived. Delete everything now overwrites, rebuilds and empties the file, removes the copy, and refuses (then works on a second tap) when the saved file was locked or still being read at launch. The cache copies of exports and backups are removed too (`clearFiles`, now tested). Listing and help-page claims (no account, no analytics, no permissions, one UK property business, exports free, 5-year record keeping, no sending to HMRC) match the code and gov.uk | `db-native.test.ts`, `store.test.ts` (42i), `share-native.test.ts` |
+| B12 money and tax maths | Fixed: (1) the quarter pack listed business entertainment only under box 24 / `businessEntertainmentCosts`; HMRC's API and SA103F also need the same amount as disallowable (`businessEntertainmentCostsDisallowable`, box 39), or bridging software that maps the pack would let it reduce profit. The pack now has the second row. (2) The pack now says its quarters are HMRC's standard update periods, not calendar ones, so a user who elected calendar periods is not misled. Checked against HMRC's own API schemas (self-employment 5.0 and property 6.0 cumulative), the SA103F/SA105 box mappings, gov.uk deadlines and record-keeping pages: every category field exists, box numbers match, quarters and year-to-date totals add up cumulatively, UK lets consolidated expenses keep finance costs separate. Mileage and capital allowances are not built (n/a) | `hmrc-oracle.test.ts` (each test cites its gov.uk / HMRC developer URL), `fixtures/hmrc/` |
+| 42b saves reach storage | Pass: an in-memory SQLite fake records every write; a saved entry is a row and a fresh launch reads it back; Try again really writes | `db-native.test.ts` |
+| 42c live-version fixture | n/a: not released | |
+| 42f Stryker setup | Pass: `enableFindRelatedTests: false`, coverage off; dry run ran all 170 tests | `stryker.strict.conf.json` |
+| 42h awkward time zones | Pass: full suite 170/170 (11 suites) in Pacific/Kiritimati (UTC+14), Pacific/Pago_Pago (UTC-11), America/St_Johns (UTC-3:30, DST) and Australia/Lord_Howe (UTC+10:30, half-hour DST); zone confirmed applied (offsets -840, 660, 150, -630 minutes) | `jest-tz.js` runs, 2026-11-16 |
+| 42i Delete everything | Fixed (see B11): every file the app writes is cleared (SQLite rows, free pages, WAL; cache exports and backups; web save, damaged-save copy, problem count); a locked or still-running read at launch makes it refuse safely, then work, with the read held open in the test | `db-native.test.ts`, `store.test.ts`, `share-native.test.ts` |
+| 42j scale fixtures copy the producer | Pass: amounts within MAX_PENCE, real categories per income-source kind, an archived source included as the app keeps them | `scale.test.ts` |
+
+Not proven: anything on a real iPhone (no build yet); SQLite's VACUUM and checkpoint on the device (tested against a
+fake that records the statements); the ICO link by script; the support mailbox.
+
+New checklist rule kinds (reported to the director, not added here): an export must carry the disallowable part of a
+disallowable expense in its own field; screen timers judged by the wall clock must also end when the clock moves back;
+a database wipe must overwrite, rebuild and checkpoint so deleted rows do not stay in free pages or the log; an export
+must say which reporting-period convention it uses when the authority allows more than one.

@@ -1,19 +1,45 @@
-// The phone's SQLite file: an open or upgrade that fails at launch must reach the store's recovery path (rule 41a), not crash.
+// The phone's SQLite file: an open or upgrade that fails at launch must reach the store's recovery path (rule 41a), not crash;
+// saves and Delete everything really reach SQLite (rule 42b), and Delete everything leaves nothing readable behind, even when
+// the file was locked while the app started (rule 42i).
 /* eslint-disable @typescript-eslint/no-require-imports -- each test needs a fresh store over a fresh fake SQLite, which only require() inside isolateModules gives */
 
-let mockFailOpen = true;
-let mockOpens = 0;
+/** Shared with the fake below, so every test reads the fake's state as it is now (rule 42b), not a copy made at load. */
+const mockSql = {
+  failOpen: true, opens: 0, busy: false, failTidy: false,
+  log: [] as string[],
+  tables: new Map<string, Map<string, Record<string, unknown>>>(),
+};
 
-/** A tiny in-memory stand-in for expo-sqlite: an empty, already-upgraded book once opening is allowed. */
+/** A small in-memory SQLite: an already-upgraded book that keeps the rows written to it and logs every statement. */
 jest.mock('expo-sqlite', () => ({
   openDatabaseSync: () => {
-    mockOpens++;
-    if (mockFailOpen) throw new Error('SQLITE_CANTOPEN');
+    mockSql.opens++;
+    if (mockSql.failOpen) throw new Error('SQLITE_CANTOPEN');
+    const table = (n: string) => {
+      if (!mockSql.tables.has(n)) mockSql.tables.set(n, new Map());
+      return mockSql.tables.get(n)!;
+    };
+    const busy = () => { if (mockSql.busy) throw new Error('SQLITE_BUSY: database is locked'); };
     return {
       getFirstSync: () => ({ user_version: 1 }),
-      getAllSync: () => [],
-      runSync: () => undefined,
-      execSync: () => undefined,
+      getAllSync: (sql: string) => {
+        mockSql.log.push(sql); busy();
+        return [...table(/FROM (\w+)/.exec(sql)![1]).values()];
+      },
+      runSync: (sql: string, ...args: unknown[]) => {
+        mockSql.log.push(sql); busy();
+        const params = Array.isArray(args[0]) ? args[0] : args;
+        let m: RegExpExecArray | null;
+        if ((m = /^INSERT OR REPLACE INTO (\w+) \(([^)]*)\)/.exec(sql))) {
+          const row = Object.fromEntries(m[2].split(', ').map((c, i) => [c, params[i]]));
+          table(m[1]).set(String(row.id ?? row.key), row);
+        } else if ((m = /^DELETE FROM (\w+) WHERE id = \?$/.exec(sql))) table(m[1]).delete(String(params[0]));
+        else if ((m = /^DELETE FROM (\w+)$/.exec(sql))) table(m[1]).clear();
+      },
+      execSync: (sql: string) => {
+        mockSql.log.push(sql);
+        if (mockSql.failTidy && (sql === 'VACUUM' || sql.startsWith('PRAGMA wal_checkpoint'))) throw new Error('SQLITE_BUSY');
+      },
       withTransactionSync: (fn: () => void) => fn(),
     };
   },
@@ -26,25 +52,84 @@ function launch(): Store {
   jest.isolateModules(() => { store = require('../store'); });
   return store;
 }
+const rows = (t: string) => mockSql.tables.get(t)?.size ?? 0;
 
-beforeEach(() => { mockFailOpen = true; mockOpens = 0; jest.spyOn(console, 'warn').mockImplementation(() => {}); });
+beforeEach(() => {
+  Object.assign(mockSql, { failOpen: true, opens: 0, busy: false, failTidy: false, log: [] });
+  mockSql.tables.clear();
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+});
 afterEach(() => jest.restoreAllMocks());
 
 describe('rule 41a on the phone: a database that will not open', () => {
   it('launch survives, shows the empty stand-in and refuses saves instead of crashing at import', () => {
     let store!: Store;
     expect(() => { store = launch(); }).not.toThrow();
-    expect(mockOpens).toBeGreaterThan(0); // the open was tried inside the guarded read
+    expect(mockSql.opens).toBeGreaterThan(0); // the open was tried inside the guarded read
     expect(store.getData().businesses).toEqual([]);
     expect(() => store.saveBusiness({ name: 'Plumbing', kind: 'self' })).toThrow(store.READ_FAILED);
+    expect(rows('business')).toBe(0);
   });
 
   it('Try again opens the database afresh once it can be opened', () => {
     const store = launch();
     expect(store.retryRead()).toBe(false);
-    mockFailOpen = false;
+    mockSql.failOpen = false;
     expect(store.retryRead()).toBe(true);
     expect(() => store.setSetting('haptics', false)).toThrow(store.READ_BACK); // refused once: worked out on the stand-in
     expect(() => store.setSetting('haptics', false)).not.toThrow();
+    expect(mockSql.tables.get('setting')?.get('haptics')?.value).toBe('false'); // really written to SQLite
+  });
+});
+
+/** A phone with one income source and one entry saved in SQLite. */
+function seeded() {
+  mockSql.failOpen = false;
+  const store = launch();
+  const b = store.saveBusiness({ name: 'Plumbing', kind: 'self' });
+  store.saveEntry({ businessId: b.id, flow: 'in', amount: 12000, date: '2026-11-07', category: 'se.turnover', title: 'Boiler', note: '' });
+  return store;
+}
+
+describe('rule 42b: saves reach SQLite', () => {
+  it('an entry saved is a row in SQLite, and a fresh launch reads it back', () => {
+    seeded();
+    expect(rows('business')).toBe(1);
+    expect(rows('entry')).toBe(1);
+    expect(launch().getData().entries.map(e => e.title)).toEqual(['Boiler']);
+  });
+});
+
+describe('rule 42i on the phone: Delete everything', () => {
+  it('deletes every row and overwrites, rebuilds and empties the file\'s leftovers (free pages, write-ahead log)', () => {
+    const store = seeded();
+    mockSql.log = [];
+    store.deleteEverything();
+    expect(rows('business') + rows('entry')).toBe(0);
+    expect(mockSql.log).toEqual(expect.arrayContaining(['PRAGMA secure_delete = ON', 'VACUUM', 'PRAGMA wal_checkpoint(TRUNCATE)']));
+    expect(mockSql.log.indexOf('PRAGMA secure_delete = ON')).toBeLessThan(mockSql.log.indexOf('DELETE FROM entry'));
+    expect(launch().getData().entries).toEqual([]);
+  });
+
+  it('a file still busy when tidying up does not undo or fail the delete', () => {
+    const store = seeded();
+    mockSql.failTidy = true;
+    expect(() => store.deleteEverything()).not.toThrow();
+    expect(rows('entry')).toBe(0);
+  });
+
+  it('with the saved file locked while the app started (read held open), Delete everything refuses, then deletes all once free', () => {
+    seeded();
+    mockSql.busy = true; // another reader holds the file
+    const store = launch();
+    expect(store.getData().entries).toEqual([]); // the stand-in, not the real book
+    expect(() => store.deleteEverything()).toThrow(store.READ_FAILED); // nothing done on the stand-in
+    expect(rows('entry')).toBe(1);
+    mockSql.busy = false; // the read finishes
+    expect(() => store.deleteEverything()).toThrow(store.READ_BACK); // the real book is back: asked to tap again
+    expect(rows('entry')).toBe(1);
+    store.deleteEverything();
+    expect(rows('entry') + rows('business')).toBe(0);
+    expect(launch().getData().entries).toEqual([]); // the reset holds after the next start
   });
 });

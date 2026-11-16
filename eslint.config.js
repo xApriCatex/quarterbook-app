@@ -5,7 +5,7 @@ const expoConfig = require("eslint-config-expo/flat");
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ["dist/*"],
+    ignores: ["dist/*", ".stryker-tmp/*", "reports/*"],
   },
   {
     // Apostrophes and quotes in on-screen text are fine in React Native.

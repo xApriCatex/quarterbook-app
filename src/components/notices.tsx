@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
-import { dismissProblem, retryRead, undoDelete, useNotices } from '@/lib/store';
+import { dismissProblem, fresh, retryRead, undoDelete, useNotices } from '@/lib/store';
 import { F, themed } from '@/theme';
 
 const READ_FAILED_BAR = "Quarterbook couldn't open your saved records. Nothing is being saved, so nothing is overwritten. Close Quarterbook fully and open it again.";
@@ -17,9 +17,9 @@ export function Notices() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  // A message newer than the last tick counts as fresh.
-  const deleted = n.deleted && now - n.deleted.at < 8000 ? n.deleted : null;
-  const flash = n.flash && now - n.flash.at < 5000 ? n.flash : null;
+  // A message newer than the last tick counts as fresh; one stamped before the phone's clock was moved back does not stick.
+  const deleted = n.deleted && fresh(n.deleted.at, now, 8000) ? n.deleted : null;
+  const flash = n.flash && fresh(n.flash.at, now, 5000) ? n.flash : null;
   const st = useSt();
   // VoiceOver ignores accessibilityLiveRegion (Android only), so each new message is spoken once on iOS (rule 41l).
   const spoken = deleted ? `deleted:${deleted.at}` : n.readFailed ? 'readFailed' : n.problem ? `problem:${n.problem}` : flash ? `flash:${flash.at}` : '';

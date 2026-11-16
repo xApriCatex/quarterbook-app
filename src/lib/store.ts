@@ -124,10 +124,19 @@ export function removeEntry(id: string) {
   commit({ entries: data.entries.filter(x => x.id !== id) });
 }
 
+/**
+ * Whether a message stamped `at` is still worth showing at `now`. A message up to a second newer than `now` counts (the bar's
+ * clock ticks once a second); one far "in the future" means the phone's clock was moved back, and it would otherwise never expire.
+ */
+export function fresh(at: number, now: number, withinMs: number): boolean {
+  const age = now - at;
+  return age > -1500 && age < withinMs;
+}
+
 /** The entry deleted in the last few seconds, for the Undo bar. */
 export function recentlyDeleted(now: number, withinMs = 8000) {
   const d = notice.deleted;
-  return d && now - d.at < withinMs ? d : null;
+  return d && fresh(d.at, now, withinMs) ? d : null;
 }
 
 export function undoDelete() {
@@ -147,7 +156,7 @@ export function setFlash(text: string) {
 
 export function lastFlash(now: number, withinMs = 5000) {
   const f = notice.flash;
-  return f && now - f.at < withinMs ? f : null;
+  return f && fresh(f.at, now, withinMs) ? f : null;
 }
 
 // ---- settings ----
@@ -164,6 +173,10 @@ export function replaceAllData(next: Data) {
   commit({ ...next, entries: [...next.entries].sort(byNewest), businesses: [...next.businesses].sort((a, b) => a.sort - b.sort) });
 }
 
+/** Deletes the whole book and every copy the app keeps of it (the preview's damaged-data copy; SQLite's leftover pages). */
 export function deleteEverything() {
-  replaceAllData({ businesses: [], entries: [], settings: { ...DEFAULT_SETTINGS } });
+  const next = blank();
+  store(() => db.wipe(next));
+  setNotice({ deleted: null, flash: null, problem: 0 });
+  commit(next);
 }

@@ -48,6 +48,7 @@ export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
     line(['Type', KIND_NAME[b.kind], 'Form', form]),
     line(['Tax year', taxYearLabel(taxYear), 'From', fmtDate(start), 'To', fmtDate(end)]),
     line(['Quarterly updates are cumulative: send the "to date" column for the quarter you are reporting.']),
+    line(["Quarters are HMRC's standard update periods (6 April to 5 July, to 5 October, to 5 January, to 5 April). If you told HMRC you use calendar update periods (1 April to 30 June and so on), these columns don't match them."]),
     '',
     line(['Money in or out', 'Category', 'HMRC box', 'MTD field',
       ...rows.flatMap(r => [`Q${r.q.n} only`, `Q${r.q.n} to date (to ${fmtDate(r.q.end)})`])]),
@@ -55,6 +56,11 @@ export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
   for (const c of cats) {
     out.push(line([c.flow === 'in' ? 'In' : 'Out', c.name + (c.disallowable ? ' (not allowed against tax)' : ''), c.box, c.mtd,
       ...rows.flatMap(r => [plain(r.quarter.byCategory[c.code] ?? 0), plain(r.toDate.byCategory[c.code] ?? 0)])]));
+    // HMRC wants the part it doesn't allow sent as well, in its own field: without it the whole amount would reduce the profit.
+    if (c.disallowMtd) {
+      out.push(line(['Out', `${c.name}: the part not allowed (all of it)`, c.disallowBox, c.disallowMtd,
+        ...rows.flatMap(r => [plain(r.quarter.byCategory[c.code] ?? 0), plain(r.toDate.byCategory[c.code] ?? 0)])]));
+    }
   }
   out.push('');
   out.push(line(['Total', 'Money in', '', '', ...rows.flatMap(r => [plain(r.quarter.in), plain(r.toDate.in)])]));

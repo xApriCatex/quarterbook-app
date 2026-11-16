@@ -45,3 +45,6 @@ credentials.json
 
 .secrets/
 credentials.json
+
+# mutation testing scratch (the report in reports/mutation is kept)
+.stryker-tmp/

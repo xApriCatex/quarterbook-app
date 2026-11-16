@@ -65,3 +65,10 @@ export function putSetting(key: string, value: unknown) {
 export function replaceAll(d: Data) {
   write(d);
 }
+
+/** Delete everything: the records, and the copy of damaged data kept aside, so nothing about the user stays behind. */
+export function wipe(d: Data) {
+  write(d);
+  storage()?.removeItem(RESCUE_KEY);
+  problem = 0;
+}

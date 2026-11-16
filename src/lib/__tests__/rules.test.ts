@@ -269,7 +269,8 @@ describe('spreadsheets', () => {
     expect(head.length).toBe(12);
     expect(head[5]).toBe('Q1 to date (to 5 Jul 2026)');
     const cats = rows.filter(r => r[0] === 'In' || r[0] === 'Out');
-    expect(cats.map(r => r[3])).toEqual(CATEGORIES.filter(c => c.kind === 'self').map(c => c.mtd));
+    // client entertaining also gets its disallowable row (SA103F box 39), see hmrc-oracle.test.ts
+    expect(cats.map(r => r[3])).toEqual(CATEGORIES.filter(c => c.kind === 'self').flatMap(c => (c.disallowMtd ? [c.mtd, c.disallowMtd] : [c.mtd])));
     const repairs = cats.find(r => r[1] === 'Repairs and maintenance')!;
     expect(repairs.slice(4)).toEqual(['30.01', '30.01', '0.00', '30.01', '0.00', '30.01', '0.00', '30.01']);
     expect(rows.find(r => r[1] === 'Profit (money in minus allowable expenses)')!.slice(4, 6)).toEqual(['12420.49', '12420.49']);
