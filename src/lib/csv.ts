@@ -18,13 +18,13 @@ export const userText = (v: string | undefined | null) => {
   const s = v ?? '';
   return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
 };
-const BOM = '﻿'; // so Excel reads £ and accents correctly
+const BOM = '\uFEFF'; // so Excel reads £ and accents correctly
 
 /**
  * A name in Arabic, Hebrew or another right-to-left script, put in a cell beside other text, is wrapped in Unicode
  * isolate marks (FSI ... PDI) so it cannot reorder the text around it: "Flat 2 + דירה 3" stays in that order.
  */
-export const isolateRtl = (s: string) => (/[֐-ࣿיִ-﷿ﹰ-﻿]/.test(s) ? `⁨${s}⁩` : s);
+export const isolateRtl = (s: string) => (/[֐-ࣿיִ-﷿ﹰ-\uFEFF]/.test(s) ? `\u2068${s}\u2069` : s);
 
 /**
  * One pack per HMRC business: each self-employed trade on its own, all UK lets together. A source no longer in use still gets

@@ -124,7 +124,7 @@ describe('totals', () => {
   });
   test('all entries spreadsheet: one row each, oldest first, signed amounts, commas quoted', () => {
     const d: Data = { businesses: biz, entries: [...es, entry({ title: 'Wood, nails', date: '2026-08-01' })], settings: DEFAULT_SETTINGS };
-    const lines = allEntries(d, 2026).replace('﻿', '').split('\r\n');
+    const lines = allEntries(d, 2026).replace('\uFEFF', '').split('\r\n');
     expect(lines.length).toBe(1 + 6);
     expect(lines[1].startsWith('2026-05-01,2026-27,Q1,Plumbing')).toBe(true);
     expect(lines.some(l => l.includes('"Wood, nails"') && l.includes(',-10.00,'))).toBe(true);

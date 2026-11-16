@@ -43,7 +43,7 @@ const entry = (businessId: string, category: string, amount: number, date: strin
 const book = (businesses: Business[], entries: Entry[]): Data => ({
   businesses, entries, settings: { onboarded: true, setAsidePct: 25, haptics: false, lastBusinessId: null, packsShared: 0 },
 });
-const rowsOf = (text: string) => text.replace(/^﻿/, '').split('\r\n').map(l => l.split(','));
+const rowsOf = (text: string) => text.replace(/^\uFEFF/, '').split('\r\n').map(l => l.split(','));
 
 describe('B12: every field Quarterbook gives is a real field in HMRC\'s own API schema', () => {
   test.each(CATEGORIES.filter(c => c.kind === 'self'))('self-employment $code -> $mtd', c => {

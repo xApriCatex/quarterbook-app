@@ -251,8 +251,8 @@ describe('spreadsheets', () => {
   });
   test('commas, quotes, newlines, emoji and long text come back exactly', () => {
     const csv = allEntries(d, 2026);
-    expect(csv.startsWith('﻿Date,')).toBe(true);
-    expect(csv.indexOf('﻿', 1)).toBe(-1);
+    expect(csv.startsWith('\uFEFFDate,')).toBe(true);
+    expect(csv.indexOf('\uFEFF', 1)).toBe(-1);
     const rows = parseCsv(csv.slice(1));
     expect(rows.length).toBe(1 + es.length);
     expect(rows.every(r => r.length === 13)).toBe(true);

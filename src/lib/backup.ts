@@ -15,7 +15,7 @@ export function toBackup(d: Data): string {
  */
 export function fromBackup(text: string, todayDate: string = today()): Data {
   let o: Record<string, unknown>;
-  try { o = JSON.parse(text.replace(/^﻿/, '')); } catch { throw new Error(NOT_OURS); }
+  try { o = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(NOT_OURS); }
   if (!o || typeof o !== 'object' || o.format !== FORMAT || !Array.isArray(o.entries) || !Array.isArray(o.businesses)) throw new Error(NOT_OURS);
   if (typeof o.version === 'number' && o.version > 1) {
     throw new Error('That backup was made by a newer Quarterbook. Update the app, then restore it. Nothing was changed.');
