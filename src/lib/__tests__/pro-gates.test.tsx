@@ -105,6 +105,32 @@ describe('Pro gate: the photo buttons on the Add screen', () => {
     expect(screen.queryByLabelText('Close the photo')).toBeNull();
     mockParams = {};
   });
+  it('lock on: the full-size receipt hides for the app switcher and steps aside while locked (Codex r2)', async () => {
+    const { AppState } = require('react-native');
+    const { LockGate } = require('../../components/lock-gate');
+    const handlers: ((s: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
+    mockParams = { id: 'e1' };
+    store.replaceAllData({ ...one, entries: [E('e1', 'b1', { receipts: ['abc123def.jpg'] })] });
+    mem.set('quarterbook.receipt.abc123def.jpg', `data:image/jpeg;base64,${JPG}`);
+    mockPro = true;
+    await render(<LockGate><Add /></LockGate>);
+    await act(async () => { expect(await lock.setLock(true)).toBe(true); });
+    await act(async () => { fireEvent.press(screen.getByRole('imagebutton', { name: 'Receipt photo 1' })); });
+    const big = 'Receipt photo 1, full size. Pinch to zoom.';
+    expect(screen.getByLabelText(big)).toBeTruthy();
+    await act(async () => { handlers.forEach(h => h('inactive')); });
+    // In a test the Modal sits inside the gate's (hidden) view; on a phone it is its own window above it, so hidden
+    // elements are counted here, as the switcher's picture would show them.
+    const all = { includeHiddenElements: true };
+    expect(screen.queryByLabelText(big, all)).toBeNull(); // the switcher's picture shows no receipt
+    await act(async () => { handlers.forEach(h => h('background')); });
+    expect(screen.queryByLabelText('Close the photo', all)).toBeNull(); // locked: the photo's window is gone, Unlock is reachable
+    expect(screen.getByText('Quarterbook is locked')).toBeTruthy();
+    await act(async () => { expect(await lock.setLock(false)).toBe(true); });
+    mockParams = {};
+    spy.mockRestore();
+  });
 });
 
 describe('Pro gate: income sources', () => {

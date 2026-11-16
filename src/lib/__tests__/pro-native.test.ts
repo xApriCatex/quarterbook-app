@@ -164,15 +164,10 @@ describe('Pro on the phone', () => {
     await pro.startPro();
     expect(pro.isPro()).toBe(true);
   });
-  it('rule 40a: with the store part present, a failed connection or a refused listener keeps the remembered Pro', async () => {
+  it('rule 40a: with the store part working, a failed connection (offline) keeps the remembered Pro', async () => {
     mockSecrets.set('pro', '1');
     kit.connects = false;
-    let pro = load();
-    await pro.startPro();
-    expect(pro.isPro()).toBe(true);
-    kit.connects = true;
-    kit.errorListenerThrows = true;
-    pro = load();
+    const pro = load();
     await pro.startPro();
     expect(pro.isPro()).toBe(true);
   });
@@ -181,6 +176,17 @@ describe('Pro on the phone', () => {
     const pro = load(false);
     await pro.startPro();
     expect(pro.isPro()).toBe(false);
+    expect(pro._state().error).toMatch(/can't reach the App Store/);
+  });
+  it('rule 42a: a store module whose native half refuses its listeners never keeps a remembered purchase (Codex r2)', async () => {
+    mockSecrets.set('pro', '1');
+    kit.errorListenerThrows = true;
+    const pro = load();
+    await pro.startPro();
+    expect(pro.isPro()).toBe(false);
+    expect(pro._state().error).toMatch(/can't reach the App Store/);
+    expect(mockSecrets.get('pro')).toBe('1'); // kept for a proper build of the app
+    expect(await pro.restore()).toBe('failed');
     expect(pro._state().error).toMatch(/can't reach the App Store/);
   });
   it('a refund (Apple no longer lists the purchase) turns Pro off and forgets it', async () => {

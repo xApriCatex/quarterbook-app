@@ -6,8 +6,12 @@ import { missingPhotosText, saveBackup } from '../../components/save-backup';
 
 const mockBackup = { text: '{"backup":1}', missing: 0 };
 const mockShares: string[] = [];
-jest.mock('../files', () => ({ backupText: async () => mockBackup }));
-jest.mock('../share', () => ({ shareText: async (text: string, name: string) => { mockShares.push(name, text); } }));
+const mockWipe = { count: 0, duringRead: false };
+jest.mock('../files', () => ({ backupText: async () => { if (mockWipe.duringRead) mockWipe.count++; return mockBackup; } }));
+jest.mock('../share', () => ({
+  shareText: async (text: string, name: string) => { mockShares.push(name, text); },
+  wipeCount: () => mockWipe.count,
+}));
 
 type Button = { text: string; onPress?: () => void };
 let answer: 'Cancel' | 'Save without them' = 'Cancel';
@@ -15,6 +19,7 @@ const alert = jest.spyOn(Alert, 'alert');
 
 beforeEach(() => {
   mockShares.length = 0;
+  Object.assign(mockWipe, { duringRead: false });
   Object.assign(mockBackup, { missing: 0 });
   alert.mockReset();
   alert.mockImplementation((_t, _m, buttons) => { (buttons as Button[] | undefined)?.find(b => b.text === answer)?.onPress?.(); });
@@ -39,4 +44,9 @@ it('choosing "Save without them" saves the backup', async () => {
   await saveBackup('2026-11-16');
   expect(mockShares).toHaveLength(2);
   answer = 'Cancel';
+});
+it('Delete everything tapped while the photos are read: the backup of the deleted book is never shared (Codex r2)', async () => {
+  mockWipe.duringRead = true;
+  await saveBackup('2026-11-16');
+  expect(mockShares).toEqual([]);
 });

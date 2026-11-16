@@ -1,7 +1,7 @@
 // The app lock's cover (Pro). With the lock on, the book is covered at launch and whenever Quarterbook goes to the
 // background, and shows again after Face ID or the passcode. The cover also goes up when the app is only paused (the
 // app switcher), so the switcher's picture never shows the figures. With the lock off, nothing is ever covered.
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 
 import { lockIsOn, onLockChange, unlock } from '@/lib/lock';
@@ -10,6 +10,12 @@ import { useC } from '@/theme';
 import { Body, Button, Title } from './ui';
 
 type Gate = 'checking' | 'locked' | 'open';
+
+// Screens that float above the gate in their own native window (the full-size receipt is a Modal) cannot be covered by
+// the gate's own view, so they read this and cover or close themselves: covered = the switcher's picture must show
+// nothing; locked = the book is shut until Face ID, so the floating screen steps aside to leave the Unlock button reachable.
+const Cover = createContext({ covered: false, locked: false });
+export const useLockCover = () => useContext(Cover);
 
 export function LockGate({ children }: { children: ReactNode }) {
   const c = useC();
@@ -61,7 +67,7 @@ export function LockGate({ children }: { children: ReactNode }) {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={covered}>
-        {children}
+        <Cover.Provider value={{ covered, locked: gate !== 'open' }}>{children}</Cover.Provider>
       </View>
       {covered ? (
         <View style={[StyleSheet.absoluteFill, st.cover, { backgroundColor: c.bg }]} accessibilityViewIsModal>

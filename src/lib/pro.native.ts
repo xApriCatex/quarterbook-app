@@ -80,12 +80,19 @@ async function owns(): Promise<boolean | null> {
 let changes = 0;
 // Rule 40b: the keychain could not be read at launch, so "nothing remembered" is not known to be true.
 let keychainFailed = false;
+// Rule 42a: the store module loaded but its native half refused the first call (the listeners). That is a build without
+// the App Store part, so it never unlocks, not even from a remembered purchase. A store that is merely offline is not this.
+let nativeBroken = false;
 
 export async function refresh() {
   const seen = ++changes;
   if (!(await connect())) {
     if (state.status === 'checking') set({ status: 'free' });
-    if (!iap) set({ error: STORE_MISSING });
+    if (!iap || nativeBroken) {
+      // Only this phone's view changes: the remembered purchase stays in the keychain for a proper build.
+      if (state.status === 'owned') { changes++; set({ status: 'free' }); }
+      set({ error: STORE_MISSING });
+    }
     else if (keychainFailed && state.status !== 'owned') set({ error: CHECK_FAILED });
     return;
   }
@@ -129,6 +136,7 @@ function listen(kit: typeof IAP): boolean {
     try {
       bought?.remove();
     } catch {}
+    nativeBroken = true;
     return false;
   }
   listening = true;
@@ -195,7 +203,7 @@ export async function buy() {
   if (state.busy) return;
   set({ busy: true, error: null });
   if (!(await connect()) || !iap) {
-    set({ busy: false, error: iap ? NO_STORE : STORE_MISSING });
+    set({ busy: false, error: iap && !nativeBroken ? NO_STORE : STORE_MISSING });
     return;
   }
   try {
@@ -223,7 +231,7 @@ async function doRestore(): Promise<RestoreResult> {
   try {
     const seen = ++changes;
     if (!(await connect()) || !iap) {
-      if (!iap) set({ error: STORE_MISSING });
+      if (!iap || nativeBroken) set({ error: STORE_MISSING });
       return 'failed';
     }
     let synced = true;
