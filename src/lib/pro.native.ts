@@ -92,6 +92,8 @@ export async function refresh() {
   const yes = await owns();
   if (yes) return grant();
   if (seen !== changes) return;
+  // Ask to Buy declined (or left to lapse): Apple answered "not owned", so the wait is over and Buy works again.
+  if (yes === false && state.status === 'waiting') return set({ status: 'free', error: null });
   if (yes === false && state.status === 'owned') {
     // A refund or revoked family share removes it from the list: only then do we lock again.
     changes++;
@@ -167,7 +169,8 @@ export async function startPro() {
   // The remembered answer only fills the gap before the first check; anything newer wins.
   const cached = await readSecret(CACHE_KEY);
   keychainFailed = cached === undefined;
-  if (cached === '1' && seen === changes) set({ status: 'owned' });
+  // Rule 42a: a copy of the app built without the App Store part never unlocks, not even from a remembered purchase.
+  if (cached === '1' && seen === changes && iap) set({ status: 'owned' });
   await refresh();
   await loadPrice();
 }
@@ -236,7 +239,8 @@ async function doRestore(): Promise<RestoreResult> {
     }
     // A newer change came in meanwhile (a purchase, say): report what is true now.
     if (seen !== changes && isPro()) return 'restored';
-    // Only say "none found" when Apple actually answered.
+    // Only say "none found" when Apple actually answered; that answer also ends an Ask to Buy wait that was declined.
+    if (yes === false && synced && state.status === 'waiting' && seen === changes) set({ status: 'free', error: null });
     return yes === false && synced ? 'none' : 'failed';
   } finally {
     set({ busy: false });

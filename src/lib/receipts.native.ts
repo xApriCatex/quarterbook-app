@@ -8,6 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { isReceiptName, newId } from './model';
 
 export const CAMERA_REFUSED = 'Quarterbook isn\'t allowed to use the camera. You can allow it in the iPhone\'s Settings > Quarterbook, or choose a photo instead.';
+export const NOT_A_PHOTO = "That picture is in a format Quarterbook can't keep. Take the photo again or choose another one. Nothing was changed.";
 
 const folder = () => new Directory(Paths.document, 'receipts');
 
@@ -20,22 +21,45 @@ const holding = new Set<string>();
 /** Opens the camera or the photo library. The picked photo's temporary address, or null if the user cancelled. */
 export async function pickReceipt(from: 'camera' | 'library'): Promise<string | null> {
   if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new Error(CAMERA_REFUSED);
-  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.5, exif: false };
+  // iPhones store photos as HEIC. 'Compatible' has iOS hand over a JPEG instead, so every kept receipt opens anywhere, goes
+  // into a backup and restores (a HEIC kept under a .jpg name is what made a backup refuse to restore).
+  const options: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ['images'], quality: 0.5, exif: false,
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+  };
   const r = from === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
   return r.canceled || !r.assets?.[0] ? null : r.assets[0].uri;
 }
 
+/** What the picture really is, from its first bytes (never from its name): 'jpg', 'png', or null for anything else (HEIC). */
+export function photoKind(uri: string): 'jpg' | 'png' | null {
+  const h = new File(uri).open();
+  try {
+    const b = h.readBytesSync(4);
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'png';
+    return null;
+  } finally {
+    h.close();
+  }
+}
+
 /**
- * Copies picked photos into the receipts folder and returns their new names. If any copy fails, the ones already copied
- * are removed and it throws, so a failed save leaves nothing behind. Call `release` once the entry is saved (or not).
+ * Copies picked photos into the receipts folder and returns their new names, each named for what it really is. A picture
+ * that is not a JPEG or PNG is refused in words. If any copy fails, the ones already copied are removed and it throws, so a
+ * failed save leaves nothing behind. Call `release` once the entry is saved (or not).
  */
 export async function keepReceipts(uris: string[]): Promise<string[]> {
   const names: string[] = [];
+  let refused = false;
   try {
     const dir = folder();
     if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
     for (const uri of uris) {
-      const name = `${newId()}.${/[.]png$/i.test(uri) ? 'png' : 'jpg'}`;
+      let kind: 'jpg' | 'png' | null = null;
+      try { kind = photoKind(uri); } catch { /* unreadable: refused below */ }
+      if (!kind) { refused = true; throw new Error(NOT_A_PHOTO); }
+      const name = `${newId()}.${kind}`;
       holding.add(name);
       names.push(name);
       await new File(uri).copy(new File(dir, name));
@@ -43,7 +67,7 @@ export async function keepReceipts(uris: string[]): Promise<string[]> {
     return names;
   } catch {
     discardReceipts(names);
-    throw new Error("Couldn't keep the photo: there may be no room left on this phone. Nothing was changed.");
+    throw new Error(refused ? NOT_A_PHOTO : "Couldn't keep the photo: there may be no room left on this phone. Nothing was changed.");
   }
 }
 

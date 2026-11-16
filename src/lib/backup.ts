@@ -18,11 +18,7 @@ export const receiptNames = (d: Data) => [...new Set(d.entries.flatMap(e => e.re
  * read is left off that entry, so the file never points at a photo it doesn't hold (and so always restores).
  */
 export function toBackup(d: Data, photos: Photos = {}): string {
-  const entries: Entry[] = d.entries.map(e => {
-    if (!e.receipts) return e;
-    const kept = e.receipts.filter(n => typeof photos[n] === 'string');
-    return kept.length ? { ...e, receipts: kept } : withoutReceipts(e);
-  });
+  const entries: Entry[] = d.entries.map(e => keepOnly(e, photos));
   const used = new Set(entries.flatMap(e => e.receipts ?? []));
   const kept = Object.fromEntries(Object.entries(photos).filter(([n]) => used.has(n)));
   const trips = d.trips ?? [];
@@ -31,6 +27,13 @@ export function toBackup(d: Data, photos: Photos = {}): string {
     ? { format: FORMAT, version: VERSION, savedAt: new Date().toISOString(), ...d, entries, trips, photos: kept }
     : { format: FORMAT, version: 1, savedAt: new Date().toISOString(), businesses: d.businesses, entries, settings: d.settings };
   return JSON.stringify(body, null, 1);
+}
+
+/** The entry with only the photos that are in `photos` (none left: no photo list at all). */
+function keepOnly(e: Entry, photos: Photos): Entry {
+  if (!e.receipts) return e;
+  const kept = e.receipts.filter(n => typeof photos[n] === 'string');
+  return kept.length ? { ...e, receipts: kept } : withoutReceipts(e);
 }
 
 /** A photo's base64 really is a JPEG or PNG picture of the kind its name says (checked by its first bytes). */
@@ -43,29 +46,33 @@ export function isPhotoData(name: string, data: unknown): boolean {
  * Reads a backup file; throws a plain-English message if it isn't one, or if any record or photo in it is damaged. A restore
  * replaces everything, so a half-readable file is refused whole rather than quietly losing what it couldn't read.
  */
-export function readBackup(text: string, todayDate: string = today()): { data: Data; photos: Photos } {
+export function readBackup(text: string, todayDate: string = today()): { data: Data; photos: Photos; skipped: number } {
   let o: Record<string, unknown>;
   try { o = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(NOT_OURS); }
   if (!o || typeof o !== 'object' || o.format !== FORMAT || !Array.isArray(o.entries) || !Array.isArray(o.businesses)) throw new Error(NOT_OURS);
   if (typeof o.version === 'number' && o.version > VERSION) {
     throw new Error('That backup was made by a newer Quarterbook. Update the app, then restore it. Nothing was changed.');
   }
-  const { data, bad } = checkData(o);
-  // Every photo an entry points at must be in the file, and be a real picture.
+  const { data: checked, bad } = checkData(o);
+  // A photos section that isn't a list of photos at all means the file itself is damaged.
   const raw = (o.photos && typeof o.photos === 'object' && !Array.isArray(o.photos) ? o.photos : {}) as Record<string, unknown>;
-  const photos: Photos = {};
-  let badPhotos = o.photos !== undefined && raw !== o.photos ? 1 : 0;
-  for (const n of receiptNames(data)) {
-    if (isPhotoData(n, raw[n])) photos[n] = raw[n] as string;
-    else badPhotos++;
-  }
-  if (bad || badPhotos) {
+  const broken = o.photos !== undefined && raw !== o.photos;
+  if (bad || broken) {
     const parts = [
       bad ? `${bad} ${bad === 1 ? 'record' : 'records'} in it can't be read` : '',
-      badPhotos ? `${badPhotos} receipt ${badPhotos === 1 ? 'photo is' : 'photos are'} missing or damaged` : '',
+      broken ? 'its receipt photos are damaged' : '',
     ].filter(Boolean);
     throw new Error(`That backup is damaged: ${parts.join(' and ')}, so it wasn't restored. Nothing was changed.`);
   }
+  // One photo that is missing or not a JPEG/PNG picture (an iPhone HEIC kept by an early copy of the app, say) does not
+  // stop the restore: its entry comes back without it, and the count is reported so the user knows.
+  const photos: Photos = {};
+  let skipped = 0;
+  for (const n of receiptNames(checked)) {
+    if (isPhotoData(n, raw[n])) photos[n] = raw[n] as string;
+    else skipped++;
+  }
+  const data = skipped ? { ...checked, entries: checked.entries.map(e => keepOnly(e, photos)) } : checked;
   // The same date rule as the Add screen, whose date picker stops at today (rule 41k): a restore can't bring in what entry can't.
   const future = data.entries.filter(e => e.date > todayDate).length + data.trips.filter(t => t.date > todayDate).length;
   if (future) {
@@ -75,7 +82,7 @@ export function readBackup(text: string, todayDate: string = today()): { data: D
     // Restored as it is, there would be nothing to add new entries to and no way back from the Add screen.
     throw new Error("Every income source in that backup is marked as not in use, so it wasn't restored. Nothing was changed.");
   }
-  return { data: { ...data, settings: { ...data.settings, onboarded: true } }, photos };
+  return { data: { ...data, settings: { ...data.settings, onboarded: true } }, photos, skipped };
 }
 
 /** The book alone, for callers that don't need the photos. */

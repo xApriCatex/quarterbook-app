@@ -5,12 +5,13 @@ import { View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
 import { confirm, notify } from '@/components/confirm';
+import { saveBackup } from '@/components/save-backup';
 import { Body, Chip, Chips, Group, H2, Muted, Row, Screen, SwitchRow } from '@/components/ui';
 import { readBackup } from '@/lib/backup';
-import { applyRestore, backupText } from '@/lib/files';
+import { applyRestore } from '@/lib/files';
 import { lockIsOn, setLock } from '@/lib/lock';
 import { NEEDS_PRO, usePro } from '@/lib/pro';
-import { clearFiles, pickText, shareText } from '@/lib/share';
+import { clearFiles, pickText } from '@/lib/share';
 import { deleteEverything, setSetting, useData } from '@/lib/store';
 import { tidyNow } from '@/lib/tidy';
 import { today } from '@/lib/taxyear';
@@ -30,6 +31,10 @@ export default function Settings() {
     try { if (await setLock(on)) setLocked(on); } catch (e) { notify("Couldn't change the app lock", (e as Error).message); }
   };
 
+  const skippedText = (k: number) => k
+    ? ` ${k} receipt ${k === 1 ? "photo in the backup was damaged and couldn't" : "photos in the backup were damaged and couldn't"} be restored; ${k === 1 ? 'its entry is' : 'their entries are'} back without ${k === 1 ? 'it' : 'them'}.`
+    : '';
+
   const restore = async () => {
     try {
       const text = await pickText();
@@ -38,7 +43,7 @@ export default function Settings() {
       const next = r.data;
       if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Quarterbook now (${n} entries).`, 'Restore')) {
         await applyRestore(r);
-        notify('Restored', `${next.entries.length} entries are back.`);
+        notify('Restored', `${next.entries.length} entries are back.${skippedText(r.skipped)}`);
       }
     } catch (err) {
       notify("Couldn't restore", (err as Error).message);
@@ -81,7 +86,7 @@ export default function Settings() {
       <H2>Your data</H2>
       <Group>
         <Row label="Save a backup" onPress={async () => {
-          try { await shareText(await backupText(), `quarterbook-backup-${today()}.json`, 'application/json'); } catch (e) { notify("Couldn't create the backup", (e as Error).message); }
+          await saveBackup(today());
         }} />
         <Row label="Restore from a backup" onPress={restore} />
         <Row label="Delete everything" danger onPress={wipe} />

@@ -5,8 +5,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { notify } from '@/components/confirm';
+import { saveBackup } from '@/components/save-backup';
 import { Body, Button, Card, Chip, Chips, H2, Muted, Screen, Title } from '@/components/ui';
-import { backupText, shareYearEnd } from '@/lib/files';
+import { shareYearEnd } from '@/lib/files';
 import { KIND_NAME } from '@/lib/categories';
 import { allEntries, packGroups, quarterPack } from '@/lib/csv';
 import { ledger, taxYearsWithData, totals } from '@/lib/model';
@@ -82,7 +83,7 @@ export default function Export() {
           hint="One row per entry, for an accountant or your own spreadsheet" />
         <Muted>One row per entry, for an accountant or your own spreadsheet.</Muted>
         <Button label="Save a backup" kind="quiet" onPress={async () => {
-          try { await shareText(await backupText(), `quarterbook-backup-${t}.json`, 'application/json'); } catch (e) { notify("Couldn't create the backup", (e as Error).message); }
+          await saveBackup(t);
         }} hint="Everything in Quarterbook as one file you can restore from Settings" />
         <Muted>Everything in Quarterbook as one file, to restore from Settings on this or a new phone. Quarterbook keeps no copy on any server, so save one to Files or iCloud Drive now and then.</Muted>
       </View>

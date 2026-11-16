@@ -54,7 +54,13 @@ export async function shareText(text: string, name: string, mimeType: string) {
 }
 
 /** Removes the copies of exports, backups and picked files left in the app's cache, so Delete everything leaves nothing. */
+// Bumped by every Delete everything. A file still being made when it happens (the year-end PDF) checks this before it is
+// shared, and is thrown away instead if a wipe came in meanwhile (rule 42w), as Dimroom does.
+let wipes = 0;
+export const wipeCount = () => wipes;
+
 export function clearFiles() {
+  wipes++;
   // Noted before anything is deleted, so an app closed halfway through still finishes at the next launch.
   try { if (!owed().exists) owed().create(); } catch {}
   let files: Removable[] = [];

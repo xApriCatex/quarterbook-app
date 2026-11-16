@@ -113,14 +113,29 @@ describe('backup version 2', () => {
     expect(r.data.entries.find(e => e.id === 'e1')!.receipts).toEqual(['abc123def.jpg']);
     expect(r.data.entries.find(e => e.id === 'e2')!.receipts).toBeUndefined();
   });
-  it('a damaged or missing photo refuses the whole file in plain words', () => {
-    const text = toBackup(book({ entries: [E('e1', { receipts: ['abc123def.jpg'] })] }), { 'abc123def.jpg': JPG });
-    const o = JSON.parse(text);
-    const tamper = (photos: unknown) => JSON.stringify({ ...o, photos });
-    for (const bad of [{ 'abc123def.jpg': 'not base64!' }, { 'abc123def.jpg': PNG }, {}, 'photos', null]) {
-      expect(() => readBackup(tamper(bad), TODAY)).toThrow(/receipt photo|records? in it/);
-      expect(() => readBackup(tamper(bad), TODAY)).toThrow('Nothing was changed');
+  it('a photos section that is not a list of photos at all refuses the whole file in plain words', () => {
+    const o = JSON.parse(toBackup(book({ entries: [E('e1', { receipts: ['abc123def.jpg'] })] }), { 'abc123def.jpg': JPG }));
+    for (const bad of ['photos', null, [JPG], 7]) {
+      const text = JSON.stringify({ ...o, photos: bad });
+      expect(() => readBackup(text, TODAY)).toThrow('its receipt photos are damaged');
+      expect(() => readBackup(text, TODAY)).toThrow('Nothing was changed');
     }
+  });
+  it('one damaged, missing or HEIC photo does not stop the restore: its entry comes back without it, and it is counted', () => {
+    const HEIC = 'AAAAGGZ0eXBoZWljAAAAAG1pZjE='; // an iPhone HEIC picture, as an early copy of the app kept it under a .jpg name
+    const d = book({ entries: [E('e1', { receipts: ['abc123def.jpg', 'heic00000.jpg'] }), E('e2', { receipts: ['bad000000.jpg'] }), E('e3', { receipts: ['gone00000.png'] })] });
+    const o = JSON.parse(toBackup(d, { 'abc123def.jpg': JPG, 'heic00000.jpg': JPG, 'bad000000.jpg': JPG, 'gone00000.png': PNG }));
+    o.photos['heic00000.jpg'] = HEIC;
+    o.photos['bad000000.jpg'] = 'not base64!';
+    delete o.photos['gone00000.png'];
+    const r = readBackup(JSON.stringify(o), TODAY);
+    expect(r.skipped).toBe(3);
+    expect(r.photos).toEqual({ 'abc123def.jpg': JPG });
+    expect(r.data.entries.find(e => e.id === 'e1')!.receipts).toEqual(['abc123def.jpg']);
+    expect(r.data.entries.find(e => e.id === 'e2')!.receipts).toBeUndefined();
+    expect(r.data.entries.find(e => e.id === 'e3')!.receipts).toBeUndefined();
+    expect(r.data.entries).toHaveLength(3); // every record still comes back
+    expect(readBackup(toBackup(d, { 'abc123def.jpg': JPG, 'heic00000.jpg': JPG, 'bad000000.jpg': JPG, 'gone00000.png': PNG }), TODAY).skipped).toBe(0);
   });
   it('a receipt name that could reach outside the app folder counts as a damaged record', () => {
     const o = JSON.parse(toBackup(book({ entries: [E('e1', { receipts: ['abc123def.jpg'] })] }), { 'abc123def.jpg': JPG }));

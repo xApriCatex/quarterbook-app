@@ -11,6 +11,7 @@ const mockFs = {
   copies: 0,
   stuck: new Set<string>(),
   listFails: false,
+  closed: 0,
 };
 jest.mock('expo-file-system', () => {
   const join = (a: unknown, b?: string) => {
@@ -30,6 +31,13 @@ jest.mock('expo-file-system', () => {
     create() { mockFs.files.set(this.uri, ''); }
     async write(data: string) { mockFs.files.set(this.uri, data); }
     async base64() { return mockFs.files.get(this.uri)!; }
+    open() {
+      // The first bytes of the picture, by what the fake file holds: a JPEG, a PNG, or (anything else) an iPhone HEIC.
+      const c = mockFs.files.get(this.uri);
+      if (c === undefined) throw new Error('ENOENT');
+      const head = c.startsWith('JPEG') ? [0xff, 0xd8, 0xff, 0xe0] : c.startsWith('PNG') ? [0x89, 0x50, 0x4e, 0x47] : [0x00, 0x00, 0x00, 0x18];
+      return { readBytesSync: (n: number) => new Uint8Array(head.slice(0, n)), close: () => { mockFs.closed++; } };
+    }
   }
   class Directory {
     uri: string;
@@ -44,11 +52,16 @@ jest.mock('expo-file-system', () => {
   return { File, Directory, Paths: { document: 'doc:' } };
 });
 
-const mockPicker = { camera: true, result: { canceled: false, assets: [{ uri: 'cache:/IMG_1.jpg' }] } as { canceled: boolean; assets?: { uri: string }[] } };
+const mockPicker = {
+  camera: true,
+  result: { canceled: false, assets: [{ uri: 'cache:/IMG_1.jpg' }] } as { canceled: boolean; assets?: { uri: string }[] },
+  options: [] as Record<string, unknown>[],
+};
 jest.mock('expo-image-picker', () => ({
+  UIImagePickerPreferredAssetRepresentationMode: { Automatic: 'automatic', Compatible: 'compatible', Current: 'current' },
   requestCameraPermissionsAsync: async () => ({ granted: mockPicker.camera }),
-  launchCameraAsync: async () => mockPicker.result,
-  launchImageLibraryAsync: async () => mockPicker.result,
+  launchCameraAsync: async (o: Record<string, unknown>) => { mockPicker.options.push(o); return mockPicker.result; },
+  launchImageLibraryAsync: async (o: Record<string, unknown>) => { mockPicker.options.push(o); return mockPicker.result; },
 }));
 
 type R = typeof import('../receipts.native');
@@ -61,7 +74,8 @@ const inFolder = () => [...mockFs.files.keys()].filter(k => k.startsWith('doc:/r
 
 beforeEach(() => {
   mockFs.files.clear(); mockFs.dirs.clear(); mockFs.stuck.clear();
-  Object.assign(mockFs, { failCopyAfter: Infinity, copies: 0, listFails: false });
+  Object.assign(mockFs, { failCopyAfter: Infinity, copies: 0, listFails: false, closed: 0 });
+  mockPicker.options = [];
   mockFs.files.set('cache:/IMG_1.jpg', 'JPEGDATA');
   mockFs.files.set('cache:/IMG_2.png', 'PNGDATA');
   mockPicker.camera = true;
@@ -91,6 +105,24 @@ describe('receipt photos on the phone', () => {
     const r = phone();
     await expect(r.keepReceipts(['cache:/IMG_1.jpg', 'cache:/IMG_2.png'])).rejects.toThrow('Nothing was changed');
     expect(inFolder()).toEqual([]);
+  });
+  it('the picker asks iOS for a JPEG, never the HEIC original (Codex fault 1)', async () => {
+    const r = phone();
+    await r.pickReceipt('library');
+    await r.pickReceipt('camera');
+    expect(mockPicker.options).toHaveLength(2);
+    for (const o of mockPicker.options) expect(o.preferredAssetRepresentationMode).toBe('compatible');
+  });
+  it('a photo is named for what it really is, not what its address says; a HEIC is refused and nothing is kept', async () => {
+    mockFs.files.set('cache:/IMG_3.heic', 'JPEGDATA'); // converted to JPEG by iOS, address still says .heic
+    mockFs.files.set('cache:/IMG_4.jpg', 'HEICDATA'); // a HEIC behind a .jpg address
+    const r = phone();
+    const [n] = await r.keepReceipts(['cache:/IMG_3.heic']);
+    expect(n).toMatch(/[.]jpg$/);
+    expect(mockFs.closed).toBe(1);
+    await expect(r.keepReceipts(['cache:/IMG_2.png', 'cache:/IMG_4.jpg'])).rejects.toThrow(r.NOT_A_PHOTO);
+    expect(inFolder()).toEqual([n]); // the PNG copied before the refusal was taken back out
+    await expect(r.keepReceipts(['cache:/gone.jpg'])).rejects.toThrow(r.NOT_A_PHOTO);
   });
   it('the sweep removes only what nothing names, and never a photo held for a save still in progress', async () => {
     const r = phone();

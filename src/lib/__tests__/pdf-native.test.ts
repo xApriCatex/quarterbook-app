@@ -1,0 +1,48 @@
+// The year-end PDF on the phone (pdf.native.ts): a PDF still being drawn when Delete everything is tapped is thrown away,
+// never shared afterwards (rule 42w, Codex fault 3; the same pattern as Dimroom's share).
+import { sharePdf } from '../pdf.native';
+import { clearFiles } from '../share.native';
+
+const mockDisk = new Set<string>();
+const mockShared: string[] = [];
+const mockPrint = { release: (_: void) => {} };
+jest.mock('expo-print', () => ({
+  printToFileAsync: () => new Promise<{ uri: string }>(resolve => {
+    mockPrint.release = () => { mockDisk.add('cache/Print-1.pdf'); resolve({ uri: 'cache/Print-1.pdf' }); };
+  }),
+}));
+jest.mock('expo-sharing', () => ({ shareAsync: async (uri: string) => { mockShared.push(uri); } }));
+jest.mock('expo-document-picker', () => ({}));
+jest.mock('expo-file-system', () => {
+  class File {
+    uri: string;
+    constructor(a: string | { uri: string }, name?: string) { this.uri = name ? `${typeof a === 'string' ? a : a.uri}/${name}` : String(a); }
+    get exists() { return mockDisk.has(this.uri); }
+    delete() { mockDisk.delete(this.uri); }
+    create() { mockDisk.add(this.uri); }
+    async move(to: File) { mockDisk.delete(this.uri); mockDisk.add(to.uri); this.uri = to.uri; }
+  }
+  const cache = { uri: 'cache', list: () => [...mockDisk].filter(u => u.startsWith('cache/')).map(u => new File(u)) };
+  return { File, Paths: { cache, document: { uri: 'document' } } };
+});
+
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+beforeEach(() => { mockDisk.clear(); mockShared.length = 0; });
+
+it('a PDF made with nothing in between is shared under its own name', async () => {
+  const done = sharePdf('<p>year</p>', 'quarterbook-2026');
+  await tick();
+  mockPrint.release();
+  await done;
+  expect(mockShared).toEqual(['cache/quarterbook-2026.pdf']);
+});
+it('Delete everything while the PDF is being drawn: it is never shared, and the made file is removed', async () => {
+  const done = sharePdf('<p>year</p>', 'quarterbook-2026');
+  await tick();
+  clearFiles();
+  mockPrint.release();
+  await done;
+  expect(mockShared).toEqual([]);
+  expect([...mockDisk].filter(u => u.endsWith('.pdf'))).toEqual([]);
+});

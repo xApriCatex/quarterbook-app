@@ -15,6 +15,11 @@ jest.mock('../pro', () => ({
   isPro: () => mockPro,
   usePro: () => ({ status: mockPro ? 'owned' : 'free', price: null, product: 'failed', busy: false, error: null, pro: mockPro }),
 }));
+let mockParams: Record<string, string> = {};
+jest.mock('expo-router', () => {
+  const real = jest.requireActual('expo-router');
+  return { ...real, router: real.router, useLocalSearchParams: () => mockParams };
+});
 const mockShared: string[] = [];
 jest.mock('../pdf', () => ({ sharePdf: async (html: string, name: string) => { mockShared.push(name, html); } }));
 const mockAuth = { enrolled: 2, success: true };
@@ -85,6 +90,20 @@ describe('Pro gate: the photo buttons on the Add screen', () => {
     await render(<Add />);
     expect(screen.getByText('Take a photo')).toBeTruthy();
     expect(screen.getByText('Choose a photo')).toBeTruthy();
+  });
+  it('a saved receipt opens full size with pinch zoom, even for a free user, and VoiceOver can reach Close (Codex fault 7)', async () => {
+    mockParams = { id: 'e1' };
+    store.replaceAllData({ ...one, entries: [E('e1', 'b1', { receipts: ['abc123def.jpg'] })] });
+    mem.set('quarterbook.receipt.abc123def.jpg', `data:image/jpeg;base64,${JPG}`);
+    await render(<Add />);
+    expect(screen.queryByLabelText('Close the photo')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByRole('imagebutton', { name: 'Receipt photo 1' })); });
+    const zoom = screen.getByTestId('receipt-zoom');
+    expect(zoom.props.maximumZoomScale).toBeGreaterThan(1);
+    expect(screen.getByLabelText('Receipt photo 1, full size. Pinch to zoom.').props.source).toEqual({ uri: `data:image/jpeg;base64,${JPG}` });
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Close the photo' })); });
+    expect(screen.queryByLabelText('Close the photo')).toBeNull();
+    mockParams = {};
   });
 });
 
@@ -189,6 +208,23 @@ describe('Pro gate: app lock', () => {
     mockAuth.enrolled = 0;
     await expect(lock.setLock(true)).rejects.toThrow(lock.NO_PASSCODE);
   });
+  it('Pro: a lock just turned on covers the app switcher at once, before any trip to the background (Codex fault 2)', async () => {
+    const { AppState, Text } = require('react-native');
+    const { LockGate } = require('../../components/lock-gate');
+    const handlers: ((s: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { handlers.push(h); return { remove() {} }; }) as never);
+    mockPro = true;
+    await render(<LockGate><Text>The figures</Text></LockGate>);
+    expect(screen.getByText('The figures')).toBeTruthy(); // lock off: nothing covered
+    await act(async () => { expect(await lock.setLock(true)).toBe(true); });
+    await act(async () => { handlers.forEach(h => h('inactive')); });
+    expect(screen.queryByText('The figures')).toBeNull(); // covered for the switcher's picture
+    await act(async () => { handlers.forEach(h => h('active')); });
+    await act(async () => { expect(await lock.setLock(false)).toBe(true); });
+    await act(async () => { handlers.forEach(h => h('inactive')); });
+    expect(screen.getByText('The figures')).toBeTruthy(); // turned off: the switcher is not covered any more
+    spy.mockRestore();
+  });
 });
 
 describe('free forever: backups never need Pro', () => {
@@ -196,8 +232,19 @@ describe('free forever: backups never need Pro', () => {
     mockPro = true;
     store.saveEntry(input({ receipts: [] }));
     mockPro = false;
-    const text = await files.backupText();
+    const { text, missing } = await files.backupText();
+    expect(missing).toBe(0);
     expect(backup.readBackup(text, '2026-11-07').data.entries).toHaveLength(1);
+  });
+  it('a backup counts the photos it could not include (missing on the phone, or not a JPEG/PNG), never quietly drops them', async () => {
+    store.replaceAllData({ ...one, entries: [E('e1', 'b1', { receipts: ['abc123def.jpg', 'gone00000.jpg', 'heic00000.jpg'] })] });
+    mem.set('quarterbook.receipt.abc123def.jpg', `data:image/jpeg;base64,${JPG}`);
+    mem.set('quarterbook.receipt.heic00000.jpg', 'data:image/jpeg;base64,AAAAGGZ0eXBoZWljAAAAAG1pZjE=');
+    const { text, missing } = await files.backupText();
+    expect(missing).toBe(2);
+    const r = backup.readBackup(text, '2026-11-07');
+    expect(r.photos).toEqual({ 'abc123def.jpg': JPG });
+    expect(r.skipped).toBe(0); // the file itself is whole: it never names a photo it doesn't hold
   });
 });
 

@@ -4,7 +4,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 
-import { lockIsOn, unlock } from '@/lib/lock';
+import { lockIsOn, onLockChange, unlock } from '@/lib/lock';
 import { useC } from '@/theme';
 
 import { Body, Button, Title } from './ui';
@@ -52,7 +52,9 @@ export function LockGate({ children }: { children: ReactNode }) {
         });
       }
     });
-    return () => { live = false; sub.remove(); };
+    // A lock just turned on in Settings covers the app switcher at once, not only after the next trip to the background.
+    const off = onLockChange(v => { on.current = v; });
+    return () => { live = false; sub.remove(); off(); };
   }, [tryUnlock]);
 
   const covered = gate !== 'open' || paused;

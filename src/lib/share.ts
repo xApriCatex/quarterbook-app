@@ -9,6 +9,7 @@ export async function shareText(text: string, name: string, mimeType: string) {
 }
 
 export function clearFiles() { /* the browser keeps no copies */ }
+export const wipeCount = () => 0; // nothing is made in the background in the browser
 export function finishCleanup() { /* nothing is ever owed in the browser */ }
 
 export async function pickText(): Promise<string | null> {

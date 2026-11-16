@@ -4,8 +4,16 @@ import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 
+import { wipeCount } from './share';
+
 export async function sharePdf(html: string, name: string) {
+  const mine = wipeCount();
   const made = await Print.printToFileAsync({ html });
+  // Delete everything was tapped while the page was being drawn: the PDF of the deleted book is thrown away, never shared.
+  if (mine !== wipeCount()) {
+    try { const m = new File(made.uri); if (m.exists) m.delete(); } catch { /* in the cache: the next clean-up removes it */ }
+    return;
+  }
   const f = new File(Paths.cache, `${name}.pdf`);
   try {
     if (f.exists) f.delete();

@@ -1,0 +1,42 @@
+// Saving a backup from Export or Settings (components/save-backup.ts): when some receipt photos could not be read, the user
+// is told how many before anything is saved and chooses; a backup never quietly leaves photos out (Codex fault 4).
+import { Alert } from 'react-native';
+
+import { missingPhotosText, saveBackup } from '../../components/save-backup';
+
+const mockBackup = { text: '{"backup":1}', missing: 0 };
+const mockShares: string[] = [];
+jest.mock('../files', () => ({ backupText: async () => mockBackup }));
+jest.mock('../share', () => ({ shareText: async (text: string, name: string) => { mockShares.push(name, text); } }));
+
+type Button = { text: string; onPress?: () => void };
+let answer: 'Cancel' | 'Save without them' = 'Cancel';
+const alert = jest.spyOn(Alert, 'alert');
+
+beforeEach(() => {
+  mockShares.length = 0;
+  Object.assign(mockBackup, { missing: 0 });
+  alert.mockReset();
+  alert.mockImplementation((_t, _m, buttons) => { (buttons as Button[] | undefined)?.find(b => b.text === answer)?.onPress?.(); });
+});
+
+it('with every photo read, the backup is saved straight away with no question', async () => {
+  await saveBackup('2026-11-16');
+  expect(alert).not.toHaveBeenCalled();
+  expect(mockShares).toEqual(['quarterbook-backup-2026-11-16.json', '{"backup":1}']);
+});
+it('with photos that could not be read, the user is told how many first; Cancel saves nothing', async () => {
+  mockBackup.missing = 2;
+  await saveBackup('2026-11-16');
+  expect(alert).toHaveBeenCalledWith('Some photos are missing', missingPhotosText(2), expect.anything(), expect.anything());
+  expect(missingPhotosText(2)).toContain('2 receipt photos');
+  expect(missingPhotosText(1)).toContain('1 receipt photo couldn');
+  expect(mockShares).toEqual([]);
+});
+it('choosing "Save without them" saves the backup', async () => {
+  mockBackup.missing = 1;
+  answer = 'Save without them';
+  await saveBackup('2026-11-16');
+  expect(mockShares).toHaveLength(2);
+  answer = 'Cancel';
+});

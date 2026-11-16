@@ -121,6 +121,23 @@ describe('Pro on the phone', () => {
     await kit.onPurchase!(PRO);
     expect(pro.isPro()).toBe(true);
   });
+  it('a declined Ask to Buy ends the wait: the next check that finds no purchase clears it, and Buy works again (Codex fault 6)', async () => {
+    const pro = load();
+    await pro.startPro();
+    await kit.onPurchase!({ productId: 'quarterbook.pro', purchaseState: 'pending' });
+    expect(pro._state().status).toBe('waiting');
+    appState.forEach(h => h('active')); // back from the Ask to Buy sheet; Apple lists nothing
+    await tick(); await tick();
+    expect(pro._state()).toMatchObject({ status: 'free', error: null });
+    await kit.onPurchase!({ productId: 'quarterbook.pro', purchaseState: 'pending' });
+    expect(await pro.restore()).toBe('none'); // Restore answering "none" ends it too
+    expect(pro._state()).toMatchObject({ status: 'free', error: null });
+    kit.checkFails = true; // no answer from Apple: still waiting
+    await kit.onPurchase!({ productId: 'quarterbook.pro', purchaseState: 'pending' });
+    appState.forEach(h => h('active'));
+    await tick(); await tick();
+    expect(pro._state().status).toBe('waiting');
+  });
   it('restore finds an earlier purchase on this Apple account', async () => {
     const pro = load();
     await pro.startPro();
@@ -142,6 +159,25 @@ describe('Pro on the phone', () => {
     const pro = load();
     await pro.startPro();
     expect(pro.isPro()).toBe(true);
+  });
+  it('rule 40a: with the store part present, a failed connection or a refused listener keeps the remembered Pro', async () => {
+    mockSecrets.set('pro', '1');
+    kit.connects = false;
+    let pro = load();
+    await pro.startPro();
+    expect(pro.isPro()).toBe(true);
+    kit.connects = true;
+    kit.errorListenerThrows = true;
+    pro = load();
+    await pro.startPro();
+    expect(pro.isPro()).toBe(true);
+  });
+  it('rule 42a: a remembered purchase never unlocks a copy of the app without the App Store part (Codex fault 5)', async () => {
+    mockSecrets.set('pro', '1');
+    const pro = load(false);
+    await pro.startPro();
+    expect(pro.isPro()).toBe(false);
+    expect(pro._state().error).toMatch(/can't reach the App Store/);
   });
   it('a refund (Apple no longer lists the purchase) turns Pro off and forgets it', async () => {
     mockSecrets.set('pro', '1');

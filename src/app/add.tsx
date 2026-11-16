@@ -9,6 +9,7 @@ import { attempt } from '@/components/attempt';
 import { confirm, notify } from '@/components/confirm';
 import { DateField } from '@/components/date-field';
 import { Keypad } from '@/components/keypad';
+import { ReceiptViewer } from '@/components/receipt-viewer';
 import { Button, Chip, Chips, Field, HEADING_MAX, Muted, Segmented, tap, useBigText } from '@/components/ui';
 import { type Category, category, categoriesFor, defaultCategory, type Flow } from '@/lib/categories';
 import { fmtSigned, padDisplay, penceToText, press, textToPence } from '@/lib/money';
@@ -49,6 +50,7 @@ export default function Add() {
   const [kept, setKept] = useState<string[]>(editing?.receipts ?? []);
   const [picked, setPicked] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [viewing, setViewing] = useState<{ uri: string; number: number } | null>(null);
   const { pro } = usePro();
   const photoCount = kept.length + picked.length;
 
@@ -216,7 +218,10 @@ export default function Add() {
               {[...kept.map(n => ({ key: n, uri: receiptUri(n), drop: () => setKept(k => k.filter(x => x !== n)) })),
                 ...picked.map((u, i) => ({ key: `new${i}`, uri: u, drop: () => setPicked(p => p.filter(x => x !== u)) }))].map((ph, i) => (
                 <View key={ph.key} style={{ gap: 4, alignItems: 'center' }}>
-                  <Image source={{ uri: ph.uri }} style={st.photo} accessibilityLabel={`Receipt photo ${i + 1}`} />
+                  <Pressable onPress={() => setViewing({ uri: ph.uri, number: i + 1 })} accessibilityRole="imagebutton"
+                    accessibilityLabel={`Receipt photo ${i + 1}`} accessibilityHint="Opens it full size, to zoom in">
+                    <Image source={{ uri: ph.uri }} style={st.photo} />
+                  </Pressable>
                   <Pressable onPress={ph.drop} accessibilityRole="button" accessibilityLabel={`Remove receipt photo ${i + 1}`} hitSlop={8}>
                     <Text style={[st.headLink, { fontSize: 15, color: c.danger }]}>Remove</Text>
                   </Pressable>
@@ -237,6 +242,7 @@ export default function Add() {
           {photoCount ? <Muted>Photos are kept inside Quarterbook and go into your backups. Removing one here takes effect when you save.</Muted> : null}
         </View>
       </ScrollView>
+      <ReceiptViewer uri={viewing?.uri ?? null} number={viewing?.number ?? 1} onClose={() => setViewing(null)} />
 
       <View style={st.bottom}>
         {!typing ? <Keypad onKey={k => setAmount(a => press(a, k))} /> : null}

@@ -1,6 +1,6 @@
 // The steps that join the book to files on the phone: a backup with its photos, a restore with its photos, and the
 // year-end PDF. Kept out of the screens so each step (and its Pro check) is tested on its own.
-import { type Photos, receiptNames, toBackup } from './backup';
+import { isPhotoData, type Photos, receiptNames, toBackup } from './backup';
 import type { Business, Data } from './model';
 import { sharePdf } from './pdf';
 import { isPro, NEEDS_PRO } from './pro';
@@ -9,10 +9,16 @@ import { getData, replaceAllData } from './store';
 import { tidyNow } from './tidy';
 import { yearEndHtml, yearEndName } from './yearend';
 
-/** The backup text for the book as it is now, with its receipt photos. Always free. */
-export async function backupText(): Promise<string> {
+/**
+ * The backup text for the book as it is now, with its receipt photos. Always free. `missing` counts the photos that could not
+ * be read on this phone (or are not a JPEG or PNG picture) and so are not in the file: the caller tells the user before saving.
+ */
+export async function backupText(): Promise<{ text: string; missing: number }> {
   const d = getData();
-  return toBackup(d, await readReceipts(receiptNames(d)));
+  const names = receiptNames(d);
+  const read = await readReceipts(names);
+  const photos = Object.fromEntries(Object.entries(read).filter(([n, v]) => isPhotoData(n, v)));
+  return { text: toBackup(d, photos), missing: names.length - Object.keys(photos).length };
 }
 
 /**
