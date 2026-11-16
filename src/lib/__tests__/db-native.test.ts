@@ -33,7 +33,7 @@ jest.mock('expo-sqlite', () => ({
         if ((m = /^INSERT OR REPLACE INTO (\w+) \(([^)]*)\)/.exec(sql))) {
           const row = Object.fromEntries(m[2].split(', ').map((c, i) => [c, params[i]]));
           table(m[1]).set(String(row.id ?? row.key), row);
-        } else if ((m = /^DELETE FROM (\w+) WHERE id = \?$/.exec(sql))) table(m[1]).delete(String(params[0]));
+        } else if ((m = /^DELETE FROM (\w+) WHERE (?:id|key) = \?$/.exec(sql))) table(m[1]).delete(String(params[0]));
         else if ((m = /^DELETE FROM (\w+)$/.exec(sql))) table(m[1]).clear();
       },
       execSync: (sql: string) => {
@@ -116,6 +116,34 @@ describe('rule 42i on the phone: Delete everything', () => {
     mockSql.failTidy = true;
     expect(() => store.deleteEverything()).not.toThrow();
     expect(rows('entry')).toBe(0);
+  });
+
+  it('42w: a scrub the file was too busy for is noted on the file and finished at the next launch', () => {
+    const store = seeded();
+    mockSql.failTidy = true;
+    store.deleteEverything();
+    expect(rows('meta')).toBe(1); // owed, noted before anything was deleted
+    mockSql.failTidy = false;
+    mockSql.log = [];
+    expect(launch().getData().entries).toEqual([]); // the app is closed and opened again
+    expect(mockSql.log).toEqual(expect.arrayContaining(['PRAGMA secure_delete = ON', 'VACUUM', 'PRAGMA wal_checkpoint(TRUNCATE)']));
+    expect(rows('meta')).toBe(0); // done: not repeated at every launch
+  });
+
+  it('42w: the scrub is noted before the delete, so an app closed halfway still finishes it', () => {
+    const store = seeded();
+    mockSql.log = [];
+    store.deleteEverything();
+    const noted = mockSql.log.findIndex(l => l.startsWith('INSERT OR REPLACE INTO meta'));
+    expect(noted).toBeGreaterThanOrEqual(0);
+    expect(noted).toBeLessThan(mockSql.log.indexOf('DELETE FROM entry'));
+  });
+
+  it('42w: an ordinary launch does not rebuild the file', () => {
+    seeded();
+    mockSql.log = [];
+    launch().getData();
+    expect(mockSql.log).not.toContain('VACUUM');
   });
 
   it('with the saved file locked while the app started (read held open), Delete everything refuses, then deletes all once free', () => {

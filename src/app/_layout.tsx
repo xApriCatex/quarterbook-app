@@ -1,10 +1,14 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 
+import { finishCleanup } from '@/lib/share';
 import { F, useC } from '@/theme';
 
 export default function RootLayout() {
   const c = useC();
+  // Rule 42w: a clean-up Delete everything could not finish in an earlier run is finished at launch.
+  useEffect(() => { finishCleanup(); }, []);
   const base = c.scheme === 'dark' ? DarkTheme : DefaultTheme;
   const theme = { ...base, colors: { ...base.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.accent } };
   const pushed = { headerShown: true, headerStyle: { backgroundColor: c.bg }, headerTintColor: c.text, headerShadowVisible: false,

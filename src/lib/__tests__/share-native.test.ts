@@ -1,38 +1,147 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- the phone's share file is loaded fresh (a new launch), after its fakes */
 // Rule 42i on the phone: Delete everything also removes the app's own copies of exports, backups and picked backup files
 // (the cache folder, where the share sheet and the file picker leave them), as the privacy page says, and a file the
 // system still holds open does not stop the rest from going.
-// jest.mock calls below are hoisted above this import.
-import { clearFiles } from '../share.native';
+// Rule 42w: what could not be removed is tried again on the next share and after a restart, and a newer file saved under
+// the same name is never removed by that retry.
+type Share = typeof import('../share.native');
 
-const mockCache = { items: [] as { name: string; deleted: boolean; busy?: boolean; delete(): void }[], listFails: false };
+const mockDisk = new Set<string>();
+const mockLocked = new Set<string>(); // files the system still has open: deleting them fails
+const mockFlaky = new Map<string, number>(); // files whose next N deletes fail (a lock that comes and goes)
+const mockDirs = new Set<string>(); // folders in the cache (the file picker's copies)
+let mockListFails = false;
+const mockNoteAtDelete: boolean[] = []; // for each cache file deleted: was the clean-up already noted on disk?
+const mockShareAsync = jest.fn(async (_uri: string) => {});
 
-jest.mock('expo-file-system', () => ({
-  Paths: { cache: { list: () => { if (mockCache.listFails) throw new Error('no cache'); return mockCache.items; } } },
-  File: class {},
-}));
+jest.mock('expo-sharing', () => ({ shareAsync: (uri: string) => mockShareAsync(uri) }));
 jest.mock('expo-document-picker', () => ({}));
-jest.mock('expo-sharing', () => ({}));
-
-const item = (name: string, busy = false) => ({
-  name, deleted: false, busy,
-  delete() { if (this.busy) throw new Error('in use'); this.deleted = true; },
+jest.mock('expo-file-system', () => {
+  class File {
+    uri: string;
+    constructor(a: string | { uri: string }, name?: string) { this.uri = name ? `${typeof a === 'string' ? a : a.uri}/${name}` : String(a); }
+    get exists() { return mockDisk.has(this.uri); }
+    delete() {
+      if (mockLocked.has(this.uri)) throw new Error('in use');
+      const n = mockFlaky.get(this.uri) ?? 0;
+      if (n > 0) { mockFlaky.set(this.uri, n - 1); throw new Error('busy'); }
+      if (this.uri.startsWith('cache/')) mockNoteAtDelete.push(mockDisk.has('document/cleanup-owed'));
+      mockDisk.delete(this.uri);
+    }
+    create() { mockDisk.add(this.uri); }
+    write() {}
+  }
+  class Directory {
+    uri: string;
+    constructor(uri: string) { this.uri = uri; }
+    get exists() { return mockDirs.has(this.uri); }
+    delete() { if (mockLocked.has(this.uri)) throw new Error('in use'); mockDirs.delete(this.uri); }
+  }
+  const cache = { uri: 'cache', list: () => {
+    if (mockListFails) throw new Error('busy');
+    return [...[...mockDisk].filter(u => u.startsWith('cache/')).map(u => new File(u)), ...[...mockDirs].map(u => new Directory(u))];
+  } };
+  return { File, Paths: { cache, document: { uri: 'document' } } };
 });
 
-beforeEach(() => { mockCache.items = []; mockCache.listFails = false; });
+let share!: Share;
+const relaunch = () => jest.isolateModules(() => { share = require('../share.native'); });
+const cached = () => [...mockDisk].filter(u => u.startsWith('cache/')).sort();
+
+beforeEach(() => {
+  mockDisk.clear();
+  mockLocked.clear();
+  mockFlaky.clear();
+  mockDirs.clear();
+  mockNoteAtDelete.length = 0;
+  mockListFails = false;
+  mockShareAsync.mockClear();
+  relaunch();
+});
 
 it('removes every export, backup copy and picked-file folder in the cache', () => {
-  mockCache.items = [item('Quarterbook quarter pack 2026-27 Q2.csv'), item('Quarterbook backup 2026-11-16.json'), item('DocumentPicker')];
-  clearFiles();
-  expect(mockCache.items.every(f => f.deleted)).toBe(true);
+  mockDisk.add('cache/Quarterbook quarter pack 2026-27 Q2.csv');
+  mockDisk.add('cache/Quarterbook backup 2026-11-16.json');
+  mockDirs.add('cache/DocumentPicker');
+  share.clearFiles();
+  expect(cached()).toEqual([]);
+  expect([...mockDirs]).toEqual([]);
 });
 
 it('a file still open elsewhere does not stop the others being removed', () => {
-  mockCache.items = [item('a.csv'), item('held.json', true), item('b.json')];
-  expect(() => clearFiles()).not.toThrow();
-  expect(mockCache.items.map(f => f.deleted)).toEqual([true, false, true]);
+  for (const n of ['a.csv', 'held.json', 'b.json']) mockDisk.add(`cache/${n}`);
+  mockLocked.add('cache/held.json');
+  expect(() => share.clearFiles()).not.toThrow();
+  expect(cached()).toEqual(['cache/held.json']);
 });
 
 it('a cache folder that cannot be listed does not fail Delete everything', () => {
-  mockCache.listFails = true;
-  expect(() => clearFiles()).not.toThrow();
+  mockListFails = true;
+  expect(() => share.clearFiles()).not.toThrow();
+});
+
+describe('42w: a clean-up that could not finish', () => {
+  it('a file the system still had open during Delete everything is removed on the next share', async () => {
+    mockDisk.add('cache/old pack.csv');
+    mockLocked.add('cache/old pack.csv');
+    share.clearFiles();
+    mockLocked.clear();
+    await share.shareText('a,b', 'new pack.csv', 'text/csv');
+    expect(cached()).toEqual(['cache/new pack.csv']);
+  });
+
+  it('a cache that could not be listed during Delete everything is cleared on the next share', async () => {
+    mockDisk.add('cache/old pack.csv');
+    mockListFails = true;
+    share.clearFiles();
+    mockListFails = false;
+    await share.shareText('a,b', 'new pack.csv', 'text/csv');
+    expect(cached()).toEqual(['cache/new pack.csv']);
+  });
+
+  it('is finished at the next launch, from the note left on disk', () => {
+    mockDisk.add('cache/old pack.csv');
+    mockLocked.add('cache/old pack.csv');
+    share.clearFiles();
+    expect(mockDisk.has('document/cleanup-owed')).toBe(true);
+    mockLocked.clear();
+    relaunch(); // the app is closed and opened again: the in-memory list is gone
+    share.finishCleanup();
+    expect(cached()).toEqual([]);
+    expect(mockDisk.has('document/cleanup-owed')).toBe(false);
+  });
+
+  it('an ordinary launch deletes nothing', () => {
+    mockDisk.add('cache/Quarterbook backup.json');
+    share.finishCleanup();
+    expect(cached()).toEqual(['cache/Quarterbook backup.json']);
+  });
+
+  it('Delete everything notes the clean-up on disk before deleting anything, so an app closed halfway still finishes', () => {
+    mockDisk.add('cache/a.csv');
+    mockDisk.add('cache/b.json');
+    share.clearFiles();
+    expect(mockNoteAtDelete).toEqual([true, true]);
+    expect([...mockDisk]).toEqual([]); // and the note goes once all is done
+  });
+
+  it('a file owed a deletion, then replaced by a new export at the same name, is not deleted by the retry', async () => {
+    mockDisk.add('cache/Quarterbook backup.json');
+    // Busy for Delete everything and for the retry at the start of the next share, free a moment later when that share
+    // replaces it: the new backup must not then be deleted as the old one owed.
+    mockFlaky.set('cache/Quarterbook backup.json', 4); // both tries in Delete everything and both in the retry
+    share.clearFiles(); // could not go: still open
+    await share.shareText('{"new":1}', 'Quarterbook backup.json', 'application/json'); // the same name, new contents
+    await share.shareText('a,b', 'pack.csv', 'text/csv'); // the next share retries what was owed
+    expect(cached()).toEqual(['cache/Quarterbook backup.json', 'cache/pack.csv']);
+  });
+
+  it('an old file still stuck does not make every later share wipe the exports made since', async () => {
+    mockDisk.add('cache/old pack.csv');
+    mockLocked.add('cache/old pack.csv');
+    share.clearFiles();
+    await share.shareText('a,b', 'fresh.csv', 'text/csv');
+    await share.shareText('c,d', 'other.csv', 'text/csv');
+    expect(cached()).toEqual(['cache/fresh.csv', 'cache/old pack.csv', 'cache/other.csv']);
+  });
 });

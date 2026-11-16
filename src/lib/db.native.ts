@@ -18,7 +18,27 @@ function open(): SQLite.SQLiteDatabase {
     });
   }
   handle = d; // kept only once fully upgraded, so Try again opens and upgrades afresh
+  finishTidy(d);
   return d;
+}
+
+// Rule 42w: Delete everything notes on the file itself that its leftovers (free pages, write-ahead log) are still to be
+// scrubbed, before deleting anything, and clears the note only once the scrub worked. A scrub the file was too busy for,
+// or an app closed halfway, is then finished at the next launch instead of waiting for another Delete everything.
+const TIDY_OWED = 'tidy_owed';
+
+function tidy(d: SQLite.SQLiteDatabase) {
+  d.execSync('VACUUM');
+  d.execSync('PRAGMA wal_checkpoint(TRUNCATE)');
+  d.runSync('DELETE FROM meta WHERE key = ?', TIDY_OWED);
+}
+
+function finishTidy(d: SQLite.SQLiteDatabase) {
+  try {
+    if (!d.getAllSync<{ key: string }>('SELECT * FROM meta').some(r => r.key === TIDY_OWED)) return;
+    d.execSync('PRAGMA secure_delete = ON');
+    tidy(d);
+  } catch (e) { console.warn('storage tidy at launch', e); /* the records are fine; the next launch tries again */ }
 }
 
 // Each step runs once, in order; never edit an old step, add a new one.
@@ -30,6 +50,8 @@ const MIGRATIONS = [
      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
    CREATE INDEX entry_date ON entry (date);
    CREATE TABLE setting (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
+  // The app's own bookkeeping, never part of the records or a backup: a scrub Delete everything still owes (rule 42w).
+  `CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
 ];
 
 const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r));
@@ -87,11 +109,9 @@ export function replaceAll(d: Data) {
 export function wipe(d: Data) {
   const db = open();
   db.execSync('PRAGMA secure_delete = ON');
+  db.runSync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', TIDY_OWED, '1');
   replaceAll(d);
   problem = 0;
-  // The records are already gone; a file still busy here is rebuilt on a later wipe, so this never undoes the delete.
-  try {
-    db.execSync('VACUUM');
-    db.execSync('PRAGMA wal_checkpoint(TRUNCATE)');
-  } catch (e) { console.warn('storage tidy', e); }
+  // The records are already gone; a file still busy here is scrubbed at the next launch, so this never undoes the delete.
+  try { tidy(db); } catch (e) { console.warn('storage tidy', e); }
 }
