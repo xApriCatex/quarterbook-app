@@ -91,7 +91,7 @@ describe('rule 6: no promise the phone can break', () => {
     const p = join(dir, f);
     return statSync(p).isDirectory() ? (f === '__tests__' ? [] : files(p)) : /\.tsx?$/.test(f) ? [p] : [];
   });
-  const promisesTooMuch = (s: string) => s === '' && /stays on this phone|only on this phone|never leaves|stay on this phone/i.test(s);
+  const promisesTooMuch = (s: string) => /stays on this phone|only on this phone|never leaves|stay on this phone/i.test(s);
   test('41z: the check catches the promise and passes honest wording', () => {
     expect(promisesTooMuch('Your records stay on this phone.')).toBe(true);
     expect(promisesTooMuch('Nothing ever leaves... it never leaves your iPhone')).toBe(true);
