@@ -36,3 +36,8 @@ must say which reporting-period convention it uses when the authority allows mor
 - 42k n/a: prices are whole pence in GBP, set-aside uses fixed whole-number chips, no phone currency.
 - 42l pass: amounts come only from the app's own keypad; a third decimal and non-ASCII digits are refused (rules42.test.ts).
 - 42m fixed: the quarter pack joins several property names in one cell; a Hebrew or Arabic name there could reorder the cell. Right-to-left names are now wrapped in isolate marks (isolateRtl in csv.ts); test in rules42.test.ts fails with the fix removed. Single names and all other cells are their own cell, so no change.
+
+## Rules 41w-41z
+- 41w pass: all work is synchronous apart from confirm dialogs and the share sheet; the rating prompt is covered by 41r.
+- 41x/41y fixed: the iPhone date picker had no earliest date while the loader drops anything before 1900, so an entry dated 1899 saved, vanished on the next launch and made every backup refuse. saveEntry now refuses any entry the loader could not read back (isEntry), with a plain message, before anything is stored, and both date pickers stop at MIN_DATE (model.ts). rules41.test.ts: before-1900 date, over-limit amount and a bad edit are refused; edge values save and reopen with nothing counted as damaged. Fails with the check removed. The picker limit was not checked on a phone.
+- 41z fixed: the live-region, privacy-wording and 40v aria-twin scans now have both-ways tests. The aria-twin scan skipped shorthand (`{ selected }`) and passed state keys it had no twin for; both are now reported. Each fails with its detector disabled.
