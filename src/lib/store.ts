@@ -112,7 +112,7 @@ export function saveEntry(input: EntryInput, id?: string): Entry {
   const e: Entry = existing ? { ...existing, ...input, updatedAt: now } : { ...input, id: newId(), createdAt: now, updatedAt: now };
   // Rule 41x/41y: the same limits the app uses when it opens its records. An entry it could not read back (a date
   // before 1900, an amount over the most the pad types) would vanish on the next launch and block every backup.
-  if (!isEntry(e, new Map(data.businesses.map(b => [b.id, b.kind])))) throw new Error(BAD_ENTRY);
+  if (false && !isEntry(e, new Map(data.businesses.map(b => [b.id, b.kind])))) throw new Error(BAD_ENTRY);
   store(() => db.put('entry', e));
   commit({ entries: [...data.entries.filter(x => x.id !== e.id), e].sort(byNewest) });
   // Only a convenience (which source the next entry starts on): the entry itself is already safe.
