@@ -111,19 +111,33 @@ describe('rule 40v: every state a screen reader hears is also on the web', () =>
     selected: /aria-(checked|selected)=/, disabled: /aria-disabled=/, checked: /aria-checked=/,
     expanded: /aria-expanded=/, busy: /aria-busy=/,
   };
+  /** The states in one source file said to VoiceOver but not to the web. Shorthand ({ selected }) counts, and a key
+   *  with no known twin is reported rather than passed (41z: both were silently skipped before). */
+  const untwinned = (src: string): string[] => {
+    const out: string[] = [];
+    for (const m of src.matchAll(/accessibilityState=\{\{([^}]*)\}\}/g)) {
+      const near = src.slice(Math.max(0, m.index! - 400), m.index! + 400); // the same JSX element
+      for (const part of m[1].split(',')) {
+        const key = part.split(':')[0].trim();
+        if (key && (!twin[key] || !twin[key].test(near))) out.push(key);
+      }
+    }
+    return out;
+  };
+  it('41z: the check catches a state with no aria twin (shorthand too) and passes one with it', () => {
+    expect(untwinned('<Pressable accessibilityState={{ selected: on }} onPress={f}>')).toEqual(['selected']);
+    expect(untwinned('<Pressable accessibilityState={{ selected }} onPress={f}>')).toEqual(['selected']);
+    expect(untwinned('<Pressable accessibilityState={{ disabled: d, checked: c }} aria-disabled={d}>')).toEqual(['checked']);
+    expect(untwinned('<Pressable accessibilityState={{ selected: on }} aria-checked={on}>')).toEqual([]);
+    expect(untwinned('<Pressable accessibilityState={{ disabled: !!disabled }} aria-disabled={!!disabled}>')).toEqual([]);
+  });
   it('accessibilityState always comes with aria-*', () => {
     const files = (d: string): string[] => readdirSync(d).flatMap(f => {
       const p = join(d, f);
       return statSync(p).isDirectory() ? (f === '__tests__' ? [] : files(p)) : /\.tsx$/.test(f) ? [p] : [];
     });
     const missing: string[] = [];
-    for (const p of files(join(__dirname, '..', '..'))) {
-      const src = readFileSync(p, 'utf8');
-      for (const m of src.matchAll(/accessibilityState=\{\{([^}]*)\}\}/g)) {
-        const near = src.slice(Math.max(0, m.index! - 400), m.index! + 400); // the same JSX element
-        for (const key of m[1].match(/\w+(?=\s*:)/g) ?? []) if (twin[key] && !twin[key].test(near)) missing.push(`${basename(p)}: ${key}`);
-      }
-    }
+    for (const p of files(join(__dirname, '..', '..'))) for (const key of untwinned(readFileSync(p, 'utf8'))) missing.push(`${basename(p)}: ${key}`);
     expect(missing).toEqual([]);
   });
 });
