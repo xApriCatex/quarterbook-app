@@ -69,3 +69,40 @@ test('save, then reopen: the entries on the edges of the limits open whole, with
   expect(again.getData().entries.find(x => x.id === a.id)).toEqual(a);
   expect(again.getData().entries.find(x => x.id === b.id)).toEqual(b);
 });
+
+test('42r: a restored backup on the edges of every limit reopens exactly as restored, with nothing repaired or dropped', () => {
+  const { fromBackup, toBackup } = jest.requireActual('../backup');
+  const { store } = start(JSON.stringify(good()));
+  const g = good();
+  const edgy: Data = {
+    ...g,
+    entries: [
+      ...g.entries,
+      { ...g.entries[0], id: 'edge1', date: '1900-01-01', amount: 999_999_999, title: 'Line one\nline "two", £', note: '' },
+      { ...g.entries[0], id: 'edge2', date: '2026-11-07', amount: 1 },
+    ],
+    settings: { ...g.settings, setAsidePct: 100, haptics: false, lastBusinessId: 'b1', packsShared: 7 },
+  };
+  const restored = fromBackup(toBackup(edgy), '2026-11-07');
+  store.replaceAllData(restored);
+  const { store: again, db } = reopen();
+  expect(db.loadProblem()).toBe(0);
+  const byId = (d: Data) => ({ ...d, entries: [...d.entries].sort((a, b) => a.id.localeCompare(b.id)), businesses: [...d.businesses].sort((a, b) => a.id.localeCompare(b.id)) });
+  expect(byId(again.getData())).toEqual(byId(restored));
+});
+
+test('42r: a backup the app would not read back whole is refused, and the book in storage is untouched', () => {
+  const { fromBackup, toBackup } = jest.requireActual('../backup');
+  const { store } = start(JSON.stringify(good()));
+  const before = ls.getItem(KEY);
+  const g = good();
+  for (const bad of [
+    { ...g, entries: [...g.entries, { ...g.entries[0], id: 'old', date: '1899-12-31' }] },
+    { ...g, entries: [...g.entries, { ...g.entries[0], id: 'big', amount: 1_000_000_000 }] },
+    { ...g, settings: { ...g.settings, setAsidePct: 101 } },
+    { ...g, entries: [...g.entries, { ...g.entries[0] }] },
+  ]) {
+    expect(() => store.replaceAllData(fromBackup(toBackup(bad), '2026-11-07'))).toThrow('Nothing was changed');
+    expect(ls.getItem(KEY)).toBe(before);
+  }
+});

@@ -133,3 +133,29 @@ describe('rule 42i on the phone: Delete everything', () => {
     expect(launch().getData().entries).toEqual([]); // the reset holds after the next start
   });
 });
+
+describe('rule 42r on the phone: a restore reopens exactly as restored', () => {
+  it('every record and setting written to SQLite by a restore is read back at the next launch, with nothing repaired', () => {
+    const { fromBackup, toBackup } = jest.requireActual('../backup') as typeof import('../backup');
+    const store = seeded();
+    const backup: import('../model').Data = {
+      businesses: [
+        { id: 'b1', name: 'Plumbing', kind: 'self', archived: false, sort: 0, createdAt: 1.5 },
+        { id: 'b2', name: 'Flat 2', kind: 'property', archived: true, sort: 1, createdAt: 2 },
+      ],
+      entries: [
+        { id: 'e1', businessId: 'b1', flow: 'in', amount: 999_999_999, date: '1900-01-01', category: 'se.turnover', title: 'A "quoted"\nline', note: '', createdAt: 1, updatedAt: 2 },
+        { id: 'e2', businessId: 'b2', flow: 'in', amount: 1, date: '2026-11-07', category: 'pr.rent', title: '', note: 'n', createdAt: 3, updatedAt: 3 },
+      ],
+      settings: { onboarded: true, setAsidePct: 0, haptics: false, lastBusinessId: 'b2', packsShared: 3 },
+    };
+    const restored = fromBackup(toBackup(backup), '2026-11-07');
+    store.replaceAllData(restored);
+    const again = launch();
+    expect(again.unreadableAtStart()).toBe(0);
+    const byId = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => a.id.localeCompare(b.id));
+    expect(byId(again.getData().entries)).toEqual(byId(restored.entries));
+    expect(byId(again.getData().businesses)).toEqual(byId(restored.businesses));
+    expect(again.getData().settings).toEqual(restored.settings);
+  });
+});
