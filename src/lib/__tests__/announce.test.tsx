@@ -55,6 +55,19 @@ describe('screens with live regions speak on iOS', () => {
     expect(silentNotices(say("deleted ? 'Entry deleted. Undo is available.'\n  : n.problem ? problemText(n.problem) : ''"))).toEqual([]);
     expect(silentNotices(say("deleted ? 'Entry deleted. Undo is available.' : ''"))).toEqual(['problemText(n.problem)']);
   });
+  it('42u: words after a closing tag and a button are read as the notice’s own, not skipped', () => {
+    const bar = (said: string) => [
+      `AccessibilityInfo.announceForAccessibility('${said}');`,
+      '<View accessibilityLiveRegion="polite">',
+      '  <Text style={st.text}>Entry deleted.</Text>',
+      `  <Pressable onPress={() => attempt(undo, "Couldn't undo")} accessibilityLabel="Undo delete" hitSlop={12}>`,
+      '    <Text>Undo</Text>',
+      '  </Pressable>',
+      '</View>',
+    ].join('\n');
+    expect(silentNotices(bar('Entry deleted. Undo is available.'))).toEqual([]);
+    expect(silentNotices(bar('Saved.'))).toEqual(['Entry deleted Undo']);
+  });
   it('42u: a reason far above a notice does not cover it', () => {
     const far = '// no-announce: shown with the button\n' + '\n'.repeat(10) + '<Text accessibilityLiveRegion="polite">{msg}</Text>';
     expect(silentNotices(far)).toEqual(['msg']);
