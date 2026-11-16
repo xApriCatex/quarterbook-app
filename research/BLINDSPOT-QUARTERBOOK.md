@@ -31,3 +31,8 @@ New checklist rule kinds (reported to the director, not added here): an export m
 disallowable expense in its own field; screen timers judged by the wall clock must also end when the clock moves back;
 a database wipe must overwrite, rebuild and checkpoint so deleted rows do not stay in free pages or the log; an export
 must say which reporting-period convention it uses when the authority allows more than one.
+
+## Rules 42k-42q (42k, 42l, 42m; 42n-42q covered above)
+- 42k n/a: prices are whole pence in GBP, set-aside uses fixed whole-number chips, no phone currency.
+- 42l pass: amounts come only from the app's own keypad; a third decimal and non-ASCII digits are refused (rules42.test.ts).
+- 42m fixed: the quarter pack joins several property names in one cell; a Hebrew or Arabic name there could reorder the cell. Right-to-left names are now wrapped in isolate marks (isolateRtl in csv.ts); test in rules42.test.ts fails with the fix removed. Single names and all other cells are their own cell, so no change.

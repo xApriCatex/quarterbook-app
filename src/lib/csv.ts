@@ -21,6 +21,12 @@ export const userText = (v: string | undefined | null) => {
 const BOM = '﻿'; // so Excel reads £ and accents correctly
 
 /**
+ * A name in Arabic, Hebrew or another right-to-left script, put in a cell beside other text, is wrapped in Unicode
+ * isolate marks (FSI ... PDI) so it cannot reorder the text around it: "Flat 2 + דירה 3" stays in that order.
+ */
+export const isolateRtl = (s: string) => (/[֐-ࣿיִ-﷿ﹰ-﻿]/.test(s) ? `⁨${s}⁩` : s);
+
+/**
  * One pack per HMRC business: each self-employed trade on its own, all UK lets together. A source no longer in use still gets
  * its pack for any tax year it has entries in: its figures are still owed to HMRC.
  */
@@ -44,7 +50,7 @@ export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
   const { start, end } = taxYearRange(taxYear);
   const out = [
     line(['Quarterbook quarter pack']),
-    line([b.kind === 'property' ? 'UK property business' : 'Business', userText(bs.map(x => x.name).join(' + '))]),
+    line([b.kind === 'property' ? 'UK property business' : 'Business', userText(bs.length > 1 ? bs.map(x => isolateRtl(x.name)).join(' + ') : b.name)]),
     line(['Type', KIND_NAME[b.kind], 'Form', form]),
     line(['Tax year', taxYearLabel(taxYear), 'From', fmtDate(start), 'To', fmtDate(end)]),
     line(['Quarterly updates are cumulative: send the "to date" column for the quarter you are reporting.']),
