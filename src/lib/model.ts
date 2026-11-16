@@ -149,9 +149,12 @@ export const MAX_PENCE = 999_999_999; // £9,999,999.99, the most the number pad
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isTime = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 
+/** The earliest date the app keeps; every date picker stops here too. */
+export const MIN_DATE = '1900-01-01';
+
 /** A real calendar date written YYYY-MM-DD (so 2026-02-30 and 2026-13-01 are refused). */
 export function isRealDate(v: unknown): v is string {
-  return isText(v) && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '1900-01-01' && v <= '2999-12-31' && addDays(v, 0) === v;
+  return isText(v) && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= MIN_DATE && v <= '2999-12-31' && addDays(v, 0) === v;
 }
 
 export function isBusiness(b: unknown): b is Business {

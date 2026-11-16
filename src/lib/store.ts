@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { BusinessKind } from './categories';
 import * as db from './db';
-import { type Business, byNewest, type Data, DEFAULT_SETTINGS, type Entry, newId, type Settings } from './model';
+import { type Business, byNewest, type Data, DEFAULT_SETTINGS, type Entry, isEntry, newId, type Settings } from './model';
 
 /** Plain words for a save that didn't happen (a full phone, mostly). Nothing in memory changes when a save fails. */
 export const SAVE_FAILED = "Couldn't save: there may be no room left on this phone. Nothing was changed. Free up some space and try again.";
@@ -104,11 +104,15 @@ export const activeBusinesses = (d: Data) => d.businesses.filter(b => !b.archive
 
 // ---- entries ----
 export type EntryInput = Omit<Entry, 'id' | 'createdAt' | 'updatedAt'>;
+export const BAD_ENTRY = "This entry can't be saved: the date must be between 1900 and 2999 and the amount up to £9,999,999.99, with a category for this income source. Nothing was changed.";
 
 export function saveEntry(input: EntryInput, id?: string): Entry {
   const now = Date.now();
   const existing = id ? data.entries.find(e => e.id === id) : undefined;
   const e: Entry = existing ? { ...existing, ...input, updatedAt: now } : { ...input, id: newId(), createdAt: now, updatedAt: now };
+  // Rule 41x/41y: the same limits the app uses when it opens its records. An entry it could not read back (a date
+  // before 1900, an amount over the most the pad types) would vanish on the next launch and block every backup.
+  if (!isEntry(e, new Map(data.businesses.map(b => [b.id, b.kind])))) throw new Error(BAD_ENTRY);
   store(() => db.put('entry', e));
   commit({ entries: [...data.entries.filter(x => x.id !== e.id), e].sort(byNewest) });
   // Only a convenience (which source the next entry starts on): the entry itself is already safe.
