@@ -2,7 +2,7 @@
 // screen, inside the loader's 1900-2999), on the iPhone and in the browser preview alike.
 // APP-CHECKLIST 42u: the source-scanning checks hold no invisible characters, and the detector catches one.
 import { render } from '@testing-library/react-native';
-import { readdirSync, readFileSync } from 'fs';
+import { readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 
 import { addDays, toPickerDate } from '../taxyear';
