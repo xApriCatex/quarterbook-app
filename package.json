@@ -65,7 +65,8 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/__tests__/fixtures/"
+      "/__tests__/fixtures/",
+      "/__tests__/scan-jsx.ts$"
     ],
     "modulePathIgnorePatterns": ["<rootDir>/.stryker-tmp/"]
   }

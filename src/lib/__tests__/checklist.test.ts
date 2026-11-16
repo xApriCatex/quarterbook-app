@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'fs';
 import { basename, join } from 'path';
 
 import { addDays, daysBetween, fromPickerDate, nextUpdate, quarterOf, taxYearOf, toPickerDate, today } from '../taxyear';
+import { closeOf, openingTags, ownProps } from './scan-jsx';
 
 describe('rule 11: "today" is re-checked at midnight and on return to the app', () => {
   let onApp: ((s: string) => void) | undefined;
@@ -91,11 +92,17 @@ describe('rule 6: no promise the phone can break', () => {
     const p = join(dir, f);
     return statSync(p).isDirectory() ? (f === '__tests__' ? [] : files(p)) : /\.tsx?$/.test(f) ? [p] : [];
   });
-  const promisesTooMuch = (s: string) => /stays on this phone|only on this phone|never leaves|stay on this phone/i.test(s);
+  // 42u: the words are matched with any run of spaces or line breaks between them, so JSX text wrapped onto the next
+  // line ("stay on this" / "phone") is still seen.
+  const promisesTooMuch = (s: string) => /stays?\s+on\s+this\s+phone|only\s+on\s+this\s+phone|never\s+leaves/i.test(s);
   test('41z: the check catches the promise and passes honest wording', () => {
     expect(promisesTooMuch('Your records stay on this phone.')).toBe(true);
     expect(promisesTooMuch('Nothing ever leaves... it never leaves your iPhone')).toBe(true);
     expect(promisesTooMuch('Your records are kept on this iPhone and in its iCloud Backup.')).toBe(false);
+  });
+  test('42u: the promise is caught when the text wraps onto the next line', () => {
+    expect(promisesTooMuch('<Body>\n  Your records stay on this\n  phone.\n</Body>')).toBe(true);
+    expect(promisesTooMuch('<Body>\n  Your records are kept on this\n  phone and in its iCloud Backup.\n</Body>')).toBe(false);
   });
   test('screens never say records stay only on the phone (iCloud Backup copies them)', () => {
     const src = join(__dirname, '..', '..');
@@ -111,19 +118,50 @@ describe('rule 40v: every state a screen reader hears is also on the web', () =>
     selected: /aria-(checked|selected)=/, disabled: /aria-disabled=/, checked: /aria-checked=/,
     expanded: /aria-expanded=/, busy: /aria-busy=/,
   };
-  /** The states in one source file said to VoiceOver but not to the web. Shorthand ({ selected }) counts, and a key
-   *  with no known twin is reported rather than passed (41z: both were silently skipped before). */
-  const untwinned = (src: string): string[] => {
+  /** The code inside a prop's {…} on one opening tag, read at the tag's own level (not inside another prop). */
+  const propValue = (tag: string, name: string): string | null => {
+    for (let i = 0; i < tag.length; i++) {
+      if (tag[i] !== '{') continue;
+      const end = closeOf(tag, i);
+      if (new RegExp(`\\b${name}\\s*=\\s*$`).test(tag.slice(0, i))) return tag.slice(i + 1, end - 1).trim();
+      i = end - 1;
+    }
+    return null;
+  };
+  /** The top-level keys of an object literal ("{ selected: a, disabled }"), commas inside values ignored. */
+  const keysOf = (obj: string): string[] => {
+    const body = obj.slice(1, -1);
     const out: string[] = [];
-    for (const m of src.matchAll(/accessibilityState=\{\{([^}]*)\}\}/g)) {
-      const near = src.slice(Math.max(0, m.index! - 400), m.index! + 400); // the same JSX element
-      for (const part of m[1].split(',')) {
-        const key = part.split(':')[0].trim();
-        if (key && (!twin[key] || !twin[key].test(near))) out.push(key);
-      }
+    let part = '';
+    for (let i = 0; i <= body.length; i++) {
+      if (i < body.length && '({['.includes(body[i])) { const e = closeOf(body, i); part += body.slice(i, e); i = e - 1; continue; }
+      if (i === body.length || body[i] === ',') { const k = part.split(':')[0].trim(); if (k) out.push(k); part = ''; continue; }
+      part += body[i];
     }
     return out;
   };
+  /** The states in one source file said to VoiceOver but not to the web. Shorthand ({ selected }) counts, and a key
+   *  with no known twin is reported rather than passed (41z: both were silently skipped before). 42u: each element is
+   *  read whole from its own opening tag, across lines, and only its own props count: a twin on a neighbour within a
+   *  few hundred characters no longer passes it, and a state passed in from elsewhere is reported, not skipped. */
+  const untwinned = (src: string): string[] => {
+    const out: string[] = [];
+    for (const t of openingTags(src, '[A-Z][\\w.]*')) {
+      const own = ownProps(t.text);
+      if (!/\baccessibilityState\s*=/.test(own)) continue;
+      const value = propValue(t.text, 'accessibilityState') ?? '';
+      if (!/^\{[\s\S]*\}$/.test(value)) { out.push(`accessibilityState={${value}}`); continue; }
+      for (const key of keysOf(value)) if (!twin[key] || !twin[key].test(own)) out.push(key);
+    }
+    return out;
+  };
+  it('42u: each element is judged on its own props, even split across lines', () => {
+    expect(untwinned('<A accessibilityState={{ selected: on }} />\n<B aria-checked={on} />')).toEqual(['selected']);
+    expect(untwinned('<Pressable\n  accessibilityState={{ selected: on }}\n  onPress={() => f(a, b)}\n  aria-checked={on}\n>')).toEqual([]);
+    expect(untwinned('<Row right={<Switch accessibilityState={{ checked: v }} />} aria-checked={v}>')).toEqual(['checked']);
+    expect(untwinned('<Pressable accessibilityState={state} aria-checked={on}>')).toEqual(['accessibilityState={state}']);
+    expect(untwinned('<Pressable accessibilityState={{ selected: pick(a, b), disabled: !ok }} aria-checked={on} aria-disabled={!ok}>')).toEqual([]);
+  });
   it('41z: the check catches a state with no aria twin (shorthand too) and passes one with it', () => {
     expect(untwinned('<Pressable accessibilityState={{ selected: on }} onPress={f}>')).toEqual(['selected']);
     expect(untwinned('<Pressable accessibilityState={{ selected }} onPress={f}>')).toEqual(['selected']);

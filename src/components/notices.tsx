@@ -48,11 +48,10 @@ export function Notices() {
       </View>
     );
   }
-  const unreadable = n.problem;
-  if (unreadable) {
+  if (n.problem) {
     return (
       <View style={st.bar} accessibilityLiveRegion="polite">
-        <Text style={st.text}>{problemText(unreadable)}</Text>
+        <Text style={st.text}>{problemText(n.problem)}</Text>
         <Pressable onPress={dismissProblem} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12}>
           <Text style={[st.text, st.action]}>OK</Text>
         </Pressable>
