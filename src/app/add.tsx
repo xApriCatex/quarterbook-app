@@ -2,17 +2,19 @@
 // A repeat item is three taps: a recent item, the amount, Save.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { attempt } from '@/components/attempt';
-import { confirm } from '@/components/confirm';
+import { confirm, notify } from '@/components/confirm';
 import { DateField } from '@/components/date-field';
 import { Keypad } from '@/components/keypad';
 import { Button, Chip, Chips, Field, HEADING_MAX, Muted, Segmented, tap, useBigText } from '@/components/ui';
 import { type Category, category, categoriesFor, defaultCategory, type Flow } from '@/lib/categories';
 import { fmtSigned, padDisplay, penceToText, press, textToPence } from '@/lib/money';
-import { type Entry, recents, rememberedCategory } from '@/lib/model';
+import { type Entry, MAX_RECEIPTS, recents, rememberedCategory } from '@/lib/model';
+import { NEEDS_PRO, usePro } from '@/lib/pro';
+import { discardReceipts, keepReceipts, pickReceipt, receiptUri, release } from '@/lib/receipts';
 import { activeBusinesses, removeEntry, saveEntry, setFlash, useData } from '@/lib/store';
 import { addDays, fmtWeekday } from '@/lib/taxyear';
 import { useToday } from '@/lib/clock';
@@ -43,6 +45,12 @@ export default function Add() {
   const [saveAfterPick, setSaveAfterPick] = useState(false);
   const [typing, setTyping] = useState(false);
   const [otherDate, setOtherDate] = useState(!!editing && editing.date !== t && editing.date !== addDays(t, -1));
+  // Receipt photos: `kept` are already in the app's folder; `picked` wait in the cache until Save copies them in.
+  const [kept, setKept] = useState<string[]>(editing?.receipts ?? []);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const { pro } = usePro();
+  const photoCount = kept.length + picked.length;
 
   const biz = d.businesses.find(b => b.id === businessId) ?? businesses[0];
   const kind = biz?.kind ?? 'self';
@@ -63,13 +71,33 @@ export default function Add() {
     setBusinessId(s.businessId); setTitle(s.title); setCat(s.category); setCatChosen(true);
   };
 
-  const save = (chosen = effective) => {
-    if (!biz || !pence) return;
+  const save = async (chosen = effective) => {
+    if (!biz || !pence || saving) return;
     if (!chosen) { setSaveAfterPick(true); setPicking(true); return; }
-    let e: Entry | undefined;
-    if (!attempt(() => { e = saveEntry({ businessId: biz.id, flow, amount: pence, date, category: chosen, title: title.trim(), note: note.trim() }, editing?.id); }) || !e) return;
-    setFlash(`${editing ? 'Changed' : 'Saved'} ${fmtSigned(e.amount, e.flow)} · ${category(e.category)?.name ?? ''}`);
-    router.back();
+    setSaving(true);
+    let names: string[] = [];
+    try {
+      try { names = await keepReceipts(picked); } catch (err) { notify("Couldn't save", (err as Error).message); return; }
+      let e: Entry | undefined;
+      const receipts = [...kept, ...names];
+      if (!attempt(() => { e = saveEntry({ businessId: biz.id, flow, amount: pence, date, category: chosen, title: title.trim(), note: note.trim(), receipts }, editing?.id); }) || !e) {
+        discardReceipts(names);
+        return;
+      }
+      setFlash(`${editing ? 'Changed' : 'Saved'} ${fmtSigned(e.amount, e.flow)} · ${category(e.category)?.name ?? ''}`);
+      router.back();
+    } finally {
+      release(names);
+      setSaving(false);
+    }
+  };
+
+  const addPhoto = async (from: 'camera' | 'library') => {
+    if (!pro) { notify('Quarterbook Pro', NEEDS_PRO.receipt); router.push('/pro'); return; }
+    try {
+      const uri = await pickReceipt(from);
+      if (uri) setPicked(p => [...p, uri]);
+    } catch (err) { notify("Couldn't add the photo", (err as Error).message); }
   };
 
   const del = async () => {
@@ -110,7 +138,7 @@ export default function Add() {
             <Pressable key={x.code + i} accessibilityRole="radio" accessibilityState={{ selected: x.code === effective }} aria-checked={x.code === effective} accessibilityLabel={`${x.name}. ${x.hint}`}
               onPress={() => {
                 tap(); setCat(x.code); setCatChosen(true); setPicking(false);
-                if (saveAfterPick) save(x.code);
+                if (saveAfterPick) void save(x.code);
               }}
               style={({ pressed }) => [st.catRow, x.code === effective && st.catOn, pressed && { opacity: 0.7 }]}>
               <Text style={st.catName}>{x.name}</Text>
@@ -180,11 +208,39 @@ export default function Add() {
         </View>
 
         {editing ? <Field placeholder="Note (optional)" value={note} onChangeText={setNote} multiline accessibilityLabel="Note" /> : null}
+
+        <View style={{ gap: 6 }}>
+          <Muted>Receipt photos</Muted>
+          {photoCount ? (
+            <View style={st.photos}>
+              {[...kept.map(n => ({ key: n, uri: receiptUri(n), drop: () => setKept(k => k.filter(x => x !== n)) })),
+                ...picked.map((u, i) => ({ key: `new${i}`, uri: u, drop: () => setPicked(p => p.filter(x => x !== u)) }))].map((ph, i) => (
+                <View key={ph.key} style={{ gap: 4, alignItems: 'center' }}>
+                  <Image source={{ uri: ph.uri }} style={st.photo} accessibilityLabel={`Receipt photo ${i + 1}`} />
+                  <Pressable onPress={ph.drop} accessibilityRole="button" accessibilityLabel={`Remove receipt photo ${i + 1}`} hitSlop={8}>
+                    <Text style={[st.headLink, { fontSize: 15, color: c.danger }]}>Remove</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {photoCount < MAX_RECEIPTS ? (
+            pro ? (
+              <View style={[st.dates, big && { flexDirection: 'column', alignItems: 'stretch' }]}>
+                <Button label="Take a photo" kind="quiet" onPress={() => void addPhoto('camera')} hint="Opens the camera to photograph a receipt" />
+                <Button label="Choose a photo" kind="quiet" onPress={() => void addPhoto('library')} hint="Opens your photos to pick a receipt" />
+              </View>
+            ) : (
+              <Button label="Add a receipt photo (Pro)" kind="quiet" onPress={() => void addPhoto('library')} hint="Receipt photos are part of Quarterbook Pro" />
+            )
+          ) : <Muted>Up to {MAX_RECEIPTS} photos on one entry.</Muted>}
+          {photoCount ? <Muted>Photos are kept inside Quarterbook and go into your backups. Removing one here takes effect when you save.</Muted> : null}
+        </View>
       </ScrollView>
 
       <View style={st.bottom}>
         {!typing ? <Keypad onKey={k => setAmount(a => press(a, k))} /> : null}
-        <Button label={!pence ? 'Type an amount' : effective ? (editing ? 'Save changes' : 'Save') : 'Choose a category'} big disabled={!pence} onPress={() => save()}
+        <Button label={!pence ? 'Type an amount' : effective ? (editing ? 'Save changes' : 'Save') : 'Choose a category'} big disabled={!pence || saving} onPress={() => void save()}
           hint={effective ? `Saves ${fmtSigned(pence, flow)} to ${catName}` : 'Opens the list of categories first'} />
       </View>
     </SafeAreaView>
@@ -202,6 +258,8 @@ const useSt = themed(c => StyleSheet.create({
   pick: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, gap: 2 },
   pickValue: { fontFamily: F.sans, fontSize: 17, lineHeight: 23, color: c.text, fontWeight: '600' },
   dates: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  photos: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
+  photo: { width: 72, height: 96, borderRadius: 8, borderWidth: 1, borderColor: c.line, backgroundColor: c.card },
   bottom: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line,
     backgroundColor: c.bg, maxWidth: 640, width: '100%', alignSelf: 'center' },
   catRow: { backgroundColor: c.card, borderWidth: 1, borderColor: c.line, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, gap: 2 },

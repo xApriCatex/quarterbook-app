@@ -105,7 +105,7 @@ describe('totals', () => {
     expect(setAside(es, biz, 2026, 25)).toBe(120000); // 25% of £4,800; the flat lost £300
   });
   test('quarter pack is cumulative and has every category', () => {
-    const d: Data = { businesses: biz, entries: es, settings: DEFAULT_SETTINGS };
+    const d: Data = { businesses: biz, entries: es, trips: [], settings: DEFAULT_SETTINGS };
     const csv = quarterPack(d, [biz[0]], 2026);
     const repairs = csv.split('\r\n').find(l => l.startsWith('Out,Repairs and maintenance'))!.split(',');
     expect(repairs.slice(4)).toEqual(['200.00', '200.00', '0.00', '200.00', '0.00', '200.00', '0.00', '200.00']);
@@ -116,14 +116,14 @@ describe('totals', () => {
   });
   test('all UK lets go in one property pack', () => {
     const flat3: Business = { id: 'b3', name: 'Flat 3', kind: 'property', archived: false, sort: 2, createdAt: 0 };
-    const d: Data = { businesses: [...biz, flat3], entries: [...es, entry({ flow: 'in', amount: 10000, category: 'pr.rent', businessId: 'b3', date: '2026-07-12' })], settings: DEFAULT_SETTINGS };
+    const d: Data = { businesses: [...biz, flat3], entries: [...es, entry({ flow: 'in', amount: 10000, category: 'pr.rent', businessId: 'b3', date: '2026-07-12' })], trips: [], settings: DEFAULT_SETTINGS };
     const csv = quarterPack(d, [biz[1], flat3], 2026);
     expect(csv).toContain('UK property business,Flat 2 + Flat 3');
     const rent = csv.split('\r\n').find(l => l.startsWith('In,Rent received'))!.split(',');
     expect(rent[6]).toBe('1000.00'); // Q2 only: £900 + £100
   });
   test('all entries spreadsheet: one row each, oldest first, signed amounts, commas quoted', () => {
-    const d: Data = { businesses: biz, entries: [...es, entry({ title: 'Wood, nails', date: '2026-08-01' })], settings: DEFAULT_SETTINGS };
+    const d: Data = { businesses: biz, entries: [...es, entry({ title: 'Wood, nails', date: '2026-08-01' })], trips: [], settings: DEFAULT_SETTINGS };
     const lines = allEntries(d, 2026).replace('\uFEFF', '').split('\r\n');
     expect(lines.length).toBe(1 + 6);
     expect(lines[1].startsWith('2026-05-01,2026-27,Q1,Plumbing')).toBe(true);
@@ -149,7 +149,7 @@ describe('remembering', () => {
 
 describe('backup', () => {
   test('round trip, and a wrong file is refused in plain words', () => {
-    const d: Data = { businesses: biz, entries: [entry({})], settings: { ...DEFAULT_SETTINGS, setAsidePct: 30 } };
+    const d: Data = { businesses: biz, entries: [entry({})], trips: [], settings: { ...DEFAULT_SETTINGS, setAsidePct: 30 } };
     const back = fromBackup(toBackup(d));
     expect(back.entries).toEqual(d.entries);
     expect(back.settings.setAsidePct).toBe(30);

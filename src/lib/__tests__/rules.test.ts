@@ -24,7 +24,7 @@ const entry = (p: Partial<Entry>): Entry => ({
 });
 const B = (id: string, kind: 'self' | 'property', o: Partial<Business> = {}): Business =>
   ({ id, name: id === 'b1' ? 'Plumbing' : 'Flat ' + id, kind, archived: false, sort: 0, createdAt: 0, ...o });
-const book = (businesses: Business[], entries: Entry[]): Data => ({ businesses, entries, settings: { ...DEFAULT_SETTINGS } });
+const book = (businesses: Business[], entries: Entry[]): Data => ({ businesses, entries, trips: [], settings: { ...DEFAULT_SETTINGS } });
 
 /** A small CSV reader (quotes, doubled quotes, newlines inside quotes) so tests read cells back the way a spreadsheet would. */
 function parseCsv(text: string): string[][] {
@@ -343,6 +343,7 @@ describe('checking stored records', () => {
 describe('Quarter screen cards', () => {
   test('a source no longer in use gets a card while it has money this tax year, so the cards add up to set-aside', () => {
     const d: Data = {
+      trips: [],
       businesses: [B('b1', 'self'), B('b2', 'property', { archived: true }), B('b3', 'self', { archived: true })],
       entries: [entry({ businessId: 'b1', date: '2026-05-01' }), entry({ id: 'r', businessId: 'b2', flow: 'in', category: 'pr.rent', date: '2026-06-01' }),
         entry({ id: 'old', businessId: 'b3', date: '2026-03-01' })],
@@ -356,6 +357,7 @@ describe('Quarter screen cards', () => {
 
 describe("rule 41k: one date window for every home figure, and restore keeps entry's date rule", () => {
   const d: Data = {
+    trips: [],
     businesses: [B('b1', 'self')],
     entries: [entry({ flow: 'in', category: 'se.turnover', amount: 100000, date: '2026-11-01' }),
       entry({ flow: 'in', category: 'se.turnover', amount: 500000, date: '2026-12-01' })], // dated ahead, same quarter and year

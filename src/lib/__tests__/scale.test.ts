@@ -23,7 +23,7 @@ const entries: Entry[] = Array.from({ length: N }, (_, i) => ({
   createdAt: i,
   updatedAt: i,
 }));
-const data: Data = { businesses: biz, entries, settings: { ...DEFAULT_SETTINGS, onboarded: true } };
+const data: Data = { businesses: biz, entries, trips: [], settings: { ...DEFAULT_SETTINGS, onboarded: true } };
 const today = entries[N - 1].date;
 
 function timed<T>(f: () => T): [T, number] {

@@ -7,6 +7,7 @@ export function fixture(): Data {
   const e = (businessId: string, flow: 'in' | 'out', amount: number, date: string, category: string, title: string, createdAt: number, note = ''): Entry =>
     ({ id: 'e' + ++n, businessId, flow, amount, date, category, title, note, createdAt, updatedAt: createdAt });
   return {
+    trips: [],
     businesses: [
       { id: 'b1', name: 'Plumbing', kind: 'self', archived: false, sort: 0, createdAt: 1 },
       { id: 'b2', name: 'Flat 2', kind: 'property', archived: false, sort: 1, createdAt: 2 },

@@ -41,7 +41,7 @@ const entry = (businessId: string, category: string, amount: number, date: strin
   return { id: `e${++seq}`, businessId, flow: c.flow, amount, date, category, title: '', note: '', createdAt: seq, updatedAt: seq };
 };
 const book = (businesses: Business[], entries: Entry[]): Data => ({
-  businesses, entries, settings: { onboarded: true, setAsidePct: 25, haptics: false, lastBusinessId: null, packsShared: 0 },
+  businesses, entries, trips: [], settings: { onboarded: true, setAsidePct: 25, haptics: false, lastBusinessId: null, packsShared: 0 },
 });
 const rowsOf = (text: string) => text.replace(/^\uFEFF/, '').split('\r\n').map(l => l.split(','));
 

@@ -1,7 +1,7 @@
 // Phone storage: SQLite on the device. Nothing leaves the phone.
 import * as SQLite from 'expo-sqlite';
 
-import { type Business, checkData, type Data, type Entry } from './model';
+import { type Business, checkData, type Data, type Entry, type Trip } from './model';
 import { fromRow, TABLES, type TableName, toRow } from './tables';
 
 // Opened on the first read, not when this file loads: an open or upgrade that fails then reaches the store's guarded read,
@@ -52,6 +52,10 @@ const MIGRATIONS = [
    CREATE TABLE setting (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
   // The app's own bookkeeping, never part of the records or a backup: a scrub Delete everything still owes (rule 42w).
   `CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);`,
+  // Pro: receipt photo names on an entry (JSON list; NULL = none, as every older row reads), and the mileage log.
+  `ALTER TABLE entry ADD COLUMN receipts TEXT;
+   CREATE TABLE trip (id TEXT PRIMARY KEY NOT NULL, business_id TEXT NOT NULL, date TEXT NOT NULL, tenths INTEGER NOT NULL,
+     vehicle TEXT NOT NULL, purpose TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);`,
 ];
 
 const all = <T>(t: TableName) => open().getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`).map(r => fromRow<T>(t, r));
@@ -63,7 +67,7 @@ export function loadAll(): Data {
     try { settings[r.key] = JSON.parse(r.value); } catch { unparsed++; } // a damaged value falls back to the default, and is counted
   }
   // Rows that don't make sense (a damaged file) are left in the database but kept out of the screens.
-  const { data, bad } = checkData({ businesses: all<Business>('business'), entries: all<Entry>('entry'), settings });
+  const { data, bad } = checkData({ businesses: all<Business>('business'), entries: all<Entry>('entry'), trips: all<Trip>('trip'), settings });
   problem = bad + unparsed;
   return data;
 }
@@ -98,6 +102,7 @@ export function replaceAll(d: Data) {
     db.runSync('DELETE FROM setting');
     d.businesses.forEach(b => put('business', b));
     d.entries.forEach(e => put('entry', e));
+    d.trips.forEach(t => put('trip', t));
     Object.entries(d.settings).forEach(([k, val]) => putSetting(k, val));
   });
 }

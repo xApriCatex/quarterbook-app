@@ -1,14 +1,16 @@
 // Getting the figures out: the Quarter pack per income source (for the MTD update), every entry, and the backup file.
-// Exporting is always free and never locked.
+// Exporting is always free and never locked; only the year-end PDF is part of Pro.
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { notify } from '@/components/confirm';
 import { Body, Button, Card, Chip, Chips, H2, Muted, Screen, Title } from '@/components/ui';
-import { toBackup } from '@/lib/backup';
+import { backupText, shareYearEnd } from '@/lib/files';
 import { KIND_NAME } from '@/lib/categories';
 import { allEntries, packGroups, quarterPack } from '@/lib/csv';
-import { taxYearsWithData, totals } from '@/lib/model';
+import { ledger, taxYearsWithData, totals } from '@/lib/model';
+import { NEEDS_PRO, usePro } from '@/lib/pro';
 import { shareText } from '@/lib/share';
 import { afterPackShared } from '@/lib/rate';
 import { getData, setSetting, useData } from '@/lib/store';
@@ -20,7 +22,9 @@ const safe = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '
 export default function Export() {
   const d = useData();
   const t = useToday(); // re-checked at midnight and on return to the app
-  const years = taxYearsWithData(d.entries, t);
+  const { pro } = usePro();
+  const all = ledger(d);
+  const years = taxYearsWithData(all, t);
   // Until the last update of a tax year is sent (up to 7 May), that year is the one most people are here for.
   const [chosen, setYear] = useState(exportYear(t));
   // Re-checked on every draw (rule 41j): after a restore the chosen year may hold nothing, and with one year the chips are hidden.
@@ -34,6 +38,11 @@ export default function Export() {
     if (pack) afterPackShared(getData().settings.packsShared, n => { try { setSetting('packsShared', n); return true; } catch { return false; } });
   };
 
+  const yearEnd = async (bs: Parameters<typeof shareYearEnd>[0]) => {
+    if (!pro) { notify('Quarterbook Pro', NEEDS_PRO.pdf); router.push('/pro'); return; }
+    try { await shareYearEnd(bs, year, t); } catch (e) { notify("Couldn't make the PDF", (e as Error).message); }
+  };
+
   return (
     <Screen>
       <Title>Export</Title>
@@ -42,7 +51,7 @@ export default function Export() {
       ) : <Muted>Tax year {label}</Muted>}
 
       {packGroups(d, year).map(bs => {
-        const n = totals(d.entries, yr.start, yr.end, bs.map(b => b.id)).count;
+        const n = totals(all, yr.start, yr.end, bs.map(b => b.id)).count;
         const property = bs[0].kind === 'property';
         const name = property ? 'UK property' : bs[0].name;
         return (
@@ -53,6 +62,8 @@ export default function Export() {
             <Button label="Share quarter pack" onPress={() => share(quarterPack(getData(), bs, year), `${safe(name)}-quarter-pack-${label}.csv`, true)}
               hint="A spreadsheet with each HMRC category, quarter by quarter and year to date" />
             <Muted>For your quarterly update: each HMRC category, quarter by quarter and year to date.</Muted>
+            <Button label={pro ? 'Share year-end PDF' : 'Year-end PDF (Pro)'} kind="quiet" onPress={() => void yearEnd(bs)}
+              hint="A printable summary of the tax year: totals by HMRC box, mileage and every entry" />
           </Card>
         );
       })}
@@ -71,7 +82,7 @@ export default function Export() {
           hint="One row per entry, for an accountant or your own spreadsheet" />
         <Muted>One row per entry, for an accountant or your own spreadsheet.</Muted>
         <Button label="Save a backup" kind="quiet" onPress={async () => {
-          try { await shareText(toBackup(getData()), `quarterbook-backup-${t}.json`, 'application/json'); } catch (e) { notify("Couldn't create the backup", (e as Error).message); }
+          try { await shareText(await backupText(), `quarterbook-backup-${t}.json`, 'application/json'); } catch (e) { notify("Couldn't create the backup", (e as Error).message); }
         }} hint="Everything in Quarterbook as one file you can restore from Settings" />
         <Muted>Everything in Quarterbook as one file, to restore from Settings on this or a new phone. Quarterbook keeps no copy on any server, so save one to Files or iCloud Drive now and then.</Muted>
       </View>

@@ -3,7 +3,8 @@ import { useSyncExternalStore } from 'react';
 
 import type { BusinessKind } from './categories';
 import * as db from './db';
-import { type Business, byNewest, type Data, DEFAULT_SETTINGS, type Entry, isEntry, newId, type Settings } from './model';
+import { type Business, byNewest, type Data, DEFAULT_SETTINGS, type Entry, isEntry, isTrip, newId, type Settings, type Trip, withoutReceipts } from './model';
+import { isPro, NEEDS_PRO } from './pro';
 
 /** Plain words for a save that didn't happen (a full phone, mostly). Nothing in memory changes when a save fails. */
 export const SAVE_FAILED = "Couldn't save: there may be no room left on this phone. Nothing was changed. Free up some space and try again.";
@@ -18,8 +19,14 @@ function store<T>(step: () => T): T {
 /** When the saved records can't be opened at all, the app shows an empty stand-in but saves nothing over the real ones. */
 export const READ_FAILED = "Quarterbook couldn't open your saved records, so it isn't saving anything in case that overwrites them. Close Quarterbook fully and open it again.";
 export const READ_BACK = 'Your saved records are back. Nothing was changed; please do that again.';
-const blank = (): Data => ({ businesses: [], entries: [], settings: { ...DEFAULT_SETTINGS } });
-const sorted = (d: Data): Data => ({ ...d, entries: [...d.entries].sort(byNewest), businesses: [...d.businesses].sort((a, b) => a.sort - b.sort) });
+const blank = (): Data => ({ businesses: [], entries: [], trips: [], settings: { ...DEFAULT_SETTINGS } });
+const byTripNewest = (a: Trip, b: Trip) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1);
+const sorted = (d: Data): Data => ({
+  ...d,
+  entries: [...d.entries].sort(byNewest),
+  businesses: [...d.businesses].sort((a, b) => a.sort - b.sort),
+  trips: [...(d.trips ?? [])].sort(byTripNewest),
+});
 
 // A read that throws is not "no records yet": an empty book that then saved would replace the real one.
 let readFailed = false;
@@ -48,6 +55,22 @@ function commit(next: Partial<Data>) {
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => listeners.delete(l);
+}
+
+/** Calls `l` after every change to the book (the receipt tidy-up listens). Returns the way to stop. */
+export const onChange = (l: () => void) => subscribe(l);
+
+/**
+ * Every receipt photo the book still points at, including the entry whose Undo is still on screen. Null while the saved
+ * records could not be read: the stand-in book names no photos, and treating that as "none in use" would delete them all.
+ */
+export function receiptsInUse(now = Date.now()): Set<string> | null {
+  if (readFailed) return null;
+  const names = new Set<string>();
+  for (const e of data.entries) e.receipts?.forEach(n => names.add(n));
+  // An Undo can still bring this entry back, so its photos stay (the delete bar shows for 8 seconds; a little extra here).
+  recentlyDeleted(now, 15000)?.entry.receipts?.forEach(n => names.add(n));
+  return names;
 }
 
 export function useData(): Data {
@@ -87,6 +110,9 @@ export function saveBusiness(b: Partial<Business> & { name: string; kind: Busine
   const twin = data.businesses.find(x => x.id !== b.id && sameName(x.name, b.name));
   if (twin) throw new Error(`You already have an income source called ${twin.name}${twin.archived ? ' (not in use; you can use it again from this screen)' : ''}.`);
   const existing = b.id ? data.businesses.find(x => x.id === b.id) : undefined;
+  // Pro: the first income source is free; a further one needs Pro. Sources already in the book (from a restore, say)
+  // are never touched by this: they can still be renamed, stopped and used again.
+  if (!existing && data.businesses.length >= 1 && !isPro()) throw new Error(NEEDS_PRO.source);
   // Checked here, at the moment of saving, not only by hiding the button: two quick taps on two sources' buttons
   // would otherwise leave none in use, and the app would fall back to the first-run screen.
   if (existing && !existing.archived && b.archived && !data.businesses.some(x => x.id !== existing.id && !x.archived)) {
@@ -109,7 +135,10 @@ export const BAD_ENTRY = "This entry can't be saved: the date must be between 19
 export function saveEntry(input: EntryInput, id?: string): Entry {
   const now = Date.now();
   const existing = id ? data.entries.find(e => e.id === id) : undefined;
-  const e: Entry = existing ? { ...existing, ...input, updatedAt: now } : { ...input, id: newId(), createdAt: now, updatedAt: now };
+  let e: Entry = existing ? { ...existing, ...input, updatedAt: now } : { ...input, id: newId(), createdAt: now, updatedAt: now };
+  if (e.receipts && !e.receipts.length) e = withoutReceipts(e);
+  // Pro: adding a photo needs Pro. Photos the entry already has stay and can be removed by anyone.
+  if (!isPro() && e.receipts?.some(n => !existing?.receipts?.includes(n))) throw new Error(NEEDS_PRO.receipt);
   // Rule 41x/41y: the same limits the app uses when it opens its records. An entry it could not read back (a date
   // before 1900, an amount over the most the pad types) would vanish on the next launch and block every backup.
   if (!isEntry(e, new Map(data.businesses.map(b => [b.id, b.kind])))) throw new Error(BAD_ENTRY);
@@ -163,6 +192,29 @@ export function lastFlash(now: number, withinMs = 5000) {
   return f && fresh(f.at, now, withinMs) ? f : null;
 }
 
+// ---- mileage ----
+export type TripInput = Omit<Trip, 'id' | 'createdAt' | 'updatedAt'>;
+export const BAD_TRIP = "This trip can't be saved: the date must be between 1900 and 2999 and the distance between 0.1 and 99,999.9 miles, for one of your income sources. Nothing was changed.";
+
+export function saveTrip(input: TripInput, id?: string): Trip {
+  const now = Date.now();
+  const existing = id ? data.trips.find(t => t.id === id) : undefined;
+  // Pro: logging a new trip needs Pro. Trips already in the book still count and can be changed or deleted.
+  if (!existing && !isPro()) throw new Error(NEEDS_PRO.trip);
+  const t: Trip = existing ? { ...existing, ...input, updatedAt: now } : { ...input, id: newId(), createdAt: now, updatedAt: now };
+  t.purpose = t.purpose.trim();
+  if (!isTrip(t, new Map(data.businesses.map(b => [b.id, b.kind])))) throw new Error(BAD_TRIP);
+  store(() => db.put('trip', t));
+  commit({ trips: [...data.trips.filter(x => x.id !== t.id), t].sort(byTripNewest) });
+  return t;
+}
+
+export function removeTrip(id: string) {
+  if (!data.trips.some(t => t.id === id)) return;
+  store(() => db.del('trip', id));
+  commit({ trips: data.trips.filter(t => t.id !== id) });
+}
+
 // ---- settings ----
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
   store(() => db.putSetting(key, value));
@@ -174,7 +226,7 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 export function replaceAllData(next: Data) {
   store(() => db.replaceAll(next));
   setNotice({ deleted: null, flash: null }); // an Undo from before would bring back an entry from the old book
-  commit({ ...next, entries: [...next.entries].sort(byNewest), businesses: [...next.businesses].sort((a, b) => a.sort - b.sort) });
+  commit(sorted(next));
 }
 
 /** Deletes the whole book and every copy the app keeps of it (the preview's damaged-data copy; SQLite's leftover pages). */

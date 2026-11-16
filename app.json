@@ -29,12 +29,30 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#f5f2ea",
-          "dark": { "backgroundColor": "#141618" }
+          "dark": {
+            "backgroundColor": "#141618"
+          }
         }
       ],
       "expo-sqlite",
       "expo-sharing",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-iap",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Quarterbook opens your photos only when you choose a receipt to attach to an entry.",
+          "cameraPermission": "Quarterbook uses the camera only when you take a photo of a receipt for an entry.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Quarterbook uses Face ID only to unlock the app when you turn on the app lock."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

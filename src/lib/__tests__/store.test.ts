@@ -8,6 +8,8 @@ import type { Data } from '../model';
 
 // Run the store on the browser preview's storage (the jest preset would otherwise pick the phone's SQLite file).
 jest.mock('../db', () => jest.requireActual('../db.ts'));
+// These tests are about saving, not paying: Pro is on so a second income source can be added. The Pro gates have their own tests (pro-gates.test.ts).
+jest.mock('../pro', () => ({ ...jest.requireActual('../pro-common'), isPro: () => true }));
 
 const KEY = 'quarterbook.v1';
 const RESCUE = 'quarterbook.v1.unreadable';

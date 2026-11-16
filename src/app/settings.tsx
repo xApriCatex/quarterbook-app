@@ -1,13 +1,18 @@
 // Settings: income sources, the set-aside share, getting data out and back in, and deleting it.
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
 import { confirm, notify } from '@/components/confirm';
 import { Body, Chip, Chips, Group, H2, Muted, Row, Screen, SwitchRow } from '@/components/ui';
-import { fromBackup, toBackup } from '@/lib/backup';
+import { readBackup } from '@/lib/backup';
+import { applyRestore, backupText } from '@/lib/files';
+import { lockIsOn, setLock } from '@/lib/lock';
+import { NEEDS_PRO, usePro } from '@/lib/pro';
 import { clearFiles, pickText, shareText } from '@/lib/share';
-import { deleteEverything, getData, replaceAllData, setSetting, useData } from '@/lib/store';
+import { deleteEverything, setSetting, useData } from '@/lib/store';
+import { tidyNow } from '@/lib/tidy';
 import { today } from '@/lib/taxyear';
 
 const SHARES = [15, 20, 25, 30, 35, 40];
@@ -16,14 +21,24 @@ export default function Settings() {
   const d = useData();
   const n = d.entries.length;
   const active = d.businesses.filter(b => !b.archived).length;
+  const { pro } = usePro();
+  const [locked, setLocked] = useState(false);
+  useEffect(() => { void lockIsOn().then(setLocked).catch(() => undefined); }, []);
+
+  const changeLock = async (on: boolean) => {
+    if (on && !pro) { router.push('/pro'); notify('Quarterbook Pro', NEEDS_PRO.lock); return; }
+    try { if (await setLock(on)) setLocked(on); } catch (e) { notify("Couldn't change the app lock", (e as Error).message); }
+  };
 
   const restore = async () => {
     try {
       const text = await pickText();
       if (text === null) return; // cancelled; an empty file goes on to be refused in words
-      const next = fromBackup(text, today());
+      const r = readBackup(text, today());
+      const next = r.data;
       if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Quarterbook now (${n} entries).`, 'Restore')) {
-        if (attempt(() => replaceAllData(next), "Couldn't restore")) notify('Restored', `${next.entries.length} entries are back.`);
+        await applyRestore(r);
+        notify('Restored', `${next.entries.length} entries are back.`);
       }
     } catch (err) {
       notify("Couldn't restore", (err as Error).message);
@@ -35,6 +50,8 @@ export default function Settings() {
     if (await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything')) {
       if (attempt(() => deleteEverything(), "Couldn't delete")) {
         clearFiles();
+        tidyNow(); // the receipt photos go too (any that won't delete now go at the next tidy-up)
+        void setLock(false).catch(() => undefined);
         router.replace('/welcome');
       }
     }
@@ -43,7 +60,11 @@ export default function Settings() {
   return (
     <Screen edges={['left', 'right', 'bottom']}>
       <Group>
+        <Row label="Quarterbook Pro" value={pro ? 'On ›' : '›'} onPress={() => router.push('/pro')} />
+      </Group>
+      <Group>
         <Row label="Income sources" value={`${active} ›`} onPress={() => router.push('/businesses')} />
+        <Row label="Mileage log" value={`${d.trips.length} ›`} onPress={() => router.push('/mileage')} />
       </Group>
 
       <H2>Set aside for tax</H2>
@@ -53,12 +74,14 @@ export default function Settings() {
 
       <Group>
         <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => attempt(() => setSetting('haptics', v))} />
+        <SwitchRow label="App lock" hint={pro ? 'Face ID or your passcode before Quarterbook opens' : 'Part of Quarterbook Pro'} value={locked}
+          onChange={v => void changeLock(v)} />
       </Group>
 
       <H2>Your data</H2>
       <Group>
         <Row label="Save a backup" onPress={async () => {
-          try { await shareText(toBackup(getData()), `quarterbook-backup-${today()}.json`, 'application/json'); } catch (e) { notify("Couldn't create the backup", (e as Error).message); }
+          try { await shareText(await backupText(), `quarterbook-backup-${today()}.json`, 'application/json'); } catch (e) { notify("Couldn't create the backup", (e as Error).message); }
         }} />
         <Row label="Restore from a backup" onPress={restore} />
         <Row label="Delete everything" danger onPress={wipe} />

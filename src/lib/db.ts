@@ -6,9 +6,9 @@ const KEY = 'quarterbook.v1';
 /** Where a copy of stored data that couldn't be read is kept, so the next save doesn't wipe it for good. */
 export const RESCUE_KEY = 'quarterbook.v1.unreadable';
 export const SAVE_FAILED = "Couldn't save: there's no room left on this device. Nothing was changed. Free up some space and try again.";
-const LISTS: Record<TableName, 'businesses' | 'entries'> = { business: 'businesses', entry: 'entries' };
+const LISTS: Record<TableName, 'businesses' | 'entries' | 'trips'> = { business: 'businesses', entry: 'entries', trip: 'trips' };
 
-const empty = (): Data => ({ businesses: [], entries: [], settings: { ...DEFAULT_SETTINGS } });
+const empty = (): Data => ({ businesses: [], entries: [], trips: [], settings: { ...DEFAULT_SETTINGS } });
 let problem = 0; // records found unreadable at start
 
 function storage(): Storage | undefined {

@@ -1,0 +1,220 @@
+// Buying and restoring Pro on the phone, with the App Store (expo-iap) and the keychain stood in by fakes. The same checks
+// Plainbill's unlock passed (rules 40a-40d, 41b, 42a, 42w), on Quarterbook's copy. Also the browser preview's pretend store
+// and keychain stand-in (rule 42v: the plain files are imported by their full names).
+/* eslint-disable @typescript-eslint/no-require-imports -- each test loads a fresh copy of the purchase code */
+
+type Pro = typeof import('../pro.native');
+
+const mockSecrets = new Map<string, string>();
+let mockKeychain: 'ok' | 'broken' = 'ok';
+jest.mock('../secret', () => ({
+  readSecret: async (k: string) => (mockKeychain === 'broken' ? undefined : (mockSecrets.get(k) ?? null)),
+  writeSecret: async (k: string, v: string) => { if (mockKeychain === 'broken') return false; mockSecrets.set(k, v); return true; },
+}));
+
+type P = { productId: string; purchaseState?: string };
+const kit = {
+  owned: [] as P[],
+  checkFails: false,
+  connects: true as boolean,
+  buyThrows: null as null | { code?: string; message?: string },
+  products: [{ id: 'quarterbook.pro', displayPrice: '£19.99' }] as { id: string; displayPrice: string }[] | 'throws',
+  errorListenerThrows: false,
+  purchaseListeners: 0,
+  finished: 0,
+  onPurchase: null as null | ((p: P) => Promise<void> | void),
+  onError: null as null | ((e: { code: string; message?: string }) => void),
+};
+const mockIap = {
+  ErrorCode: { UserCancelled: 'user-cancelled', DeferredPayment: 'deferred-payment', Pending: 'pending' },
+  initConnection: async () => kit.connects,
+  getAvailablePurchases: async () => { if (kit.checkFails) throw new Error('offline'); return kit.owned; },
+  finishTransaction: async () => { kit.finished++; },
+  restorePurchases: async () => {},
+  fetchProducts: async () => { if (kit.products === 'throws') throw new Error('offline'); return kit.products; },
+  requestPurchase: async () => { if (kit.buyThrows) throw kit.buyThrows; },
+  purchaseUpdatedListener: (f: (p: P) => void) => { kit.purchaseListeners++; kit.onPurchase = f; return { remove: () => { kit.purchaseListeners--; } }; },
+  purchaseErrorListener: (f: (e: { code: string; message?: string }) => void) => {
+    if (kit.errorListenerThrows) throw new Error('native module missing');
+    kit.onError = f;
+    return { remove() {} };
+  },
+};
+
+let appState: ((s: string) => void)[] = [];
+function load(withStore = true): Pro {
+  let pro!: Pro;
+  appState = [];
+  jest.isolateModules(() => {
+    if (withStore) jest.doMock('expo-iap', () => mockIap);
+    else jest.doMock('expo-iap', () => { throw new Error('Cannot find native module ExpoIap'); });
+    const rn = require('react-native');
+    jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(((_: string, h: (s: string) => void) => { appState.push(h); return { remove() {} }; }) as never);
+    pro = require('../pro.native');
+  });
+  return pro;
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+const PRO: P = { productId: 'quarterbook.pro', purchaseState: 'purchased' };
+
+beforeEach(() => {
+  mockSecrets.clear();
+  mockKeychain = 'ok';
+  Object.assign(kit, { owned: [], checkFails: false, connects: true, buyThrows: null, products: [{ id: 'quarterbook.pro', displayPrice: '£19.99' }],
+    errorListenerThrows: false, purchaseListeners: 0, finished: 0, onPurchase: null, onError: null });
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('Pro on the phone', () => {
+  it('a new user is free, and sees the App Store price', async () => {
+    const pro = load();
+    await pro.startPro();
+    expect(pro.isPro()).toBe(false);
+    expect(pro._state()).toMatchObject({ status: 'free', price: '£19.99', product: 'ready', error: null });
+  });
+  it('no price is made up: when the App Store does not answer, the price stays empty', async () => {
+    kit.products = 'throws';
+    const pro = load();
+    await pro.startPro();
+    expect(pro._state()).toMatchObject({ price: null, product: 'failed' });
+  });
+  it('buying: Apple reports the purchase, Pro turns on, the purchase is finished and remembered', async () => {
+    const pro = load();
+    await pro.startPro();
+    await pro.buy();
+    expect(pro._state().busy).toBe(true);
+    await kit.onPurchase!(PRO);
+    expect(pro.isPro()).toBe(true);
+    expect(kit.finished).toBe(1);
+    await tick();
+    expect(mockSecrets.get('pro')).toBe('1');
+  });
+  it('a purchase of some other product unlocks nothing', async () => {
+    const pro = load();
+    await pro.startPro();
+    await kit.onPurchase!({ productId: 'something.else' });
+    expect(pro.isPro()).toBe(false);
+  });
+  it('cancelling the Apple sheet is not an error and leaves Pro off', async () => {
+    kit.buyThrows = { code: 'user-cancelled', message: 'cancelled' };
+    const pro = load();
+    await pro.startPro();
+    await pro.buy();
+    expect(pro._state()).toMatchObject({ status: 'free', busy: false, error: null });
+  });
+  it('a failed purchase says so in words', async () => {
+    kit.buyThrows = { code: 'network', message: '' };
+    const pro = load();
+    await pro.startPro();
+    await pro.buy();
+    expect(pro._state().error).toMatch(/App Store/);
+    expect(pro.isPro()).toBe(false);
+  });
+  it('Ask to Buy waits for approval and unlocks nothing until Apple reports the purchase', async () => {
+    const pro = load();
+    await pro.startPro();
+    await kit.onPurchase!({ productId: 'quarterbook.pro', purchaseState: 'pending' });
+    expect(pro._state().status).toBe('waiting');
+    expect(pro.isPro()).toBe(false);
+    kit.onError!({ code: 'deferred-payment' });
+    expect(pro.isPro()).toBe(false);
+    await kit.onPurchase!(PRO);
+    expect(pro.isPro()).toBe(true);
+  });
+  it('restore finds an earlier purchase on this Apple account', async () => {
+    const pro = load();
+    await pro.startPro();
+    kit.owned = [PRO];
+    expect(await pro.restore()).toBe('restored');
+    expect(pro.isPro()).toBe(true);
+  });
+  it('restore says "none" only when Apple answered, and "failed" when it could not be reached', async () => {
+    const pro = load();
+    await pro.startPro();
+    expect(await pro.restore()).toBe('none');
+    kit.checkFails = true;
+    expect(await pro.restore()).toBe('failed');
+    expect(pro.isPro()).toBe(false);
+  });
+  it('rule 40a: the remembered purchase gives Pro offline from launch, and a dropped connection does not take it away', async () => {
+    mockSecrets.set('pro', '1');
+    kit.checkFails = true;
+    const pro = load();
+    await pro.startPro();
+    expect(pro.isPro()).toBe(true);
+  });
+  it('a refund (Apple no longer lists the purchase) turns Pro off and forgets it', async () => {
+    mockSecrets.set('pro', '1');
+    const pro = load();
+    await pro.startPro();
+    expect(pro.isPro()).toBe(false);
+    await tick();
+    expect(mockSecrets.get('pro')).toBe('0');
+  });
+  it('rule 40z: a purchase approved elsewhere shows when the app comes back to the front', async () => {
+    const pro = load();
+    await pro.startPro();
+    kit.owned = [PRO];
+    appState.forEach(h => h('active'));
+    await tick(); await tick();
+    expect(pro.isPro()).toBe(true);
+  });
+  it('rule 40b: a keychain that cannot be read says to tap Restore, never silently free', async () => {
+    mockKeychain = 'broken';
+    kit.checkFails = true;
+    const pro = load();
+    await pro.startPro();
+    expect(pro._state().error).toMatch(/Restore purchase/);
+  });
+  it('rule 42a: a copy of the app without the App Store part never unlocks, and says so', async () => {
+    const pro = load(false);
+    await pro.startPro();
+    await pro.buy();
+    expect(pro.isPro()).toBe(false);
+    expect(pro._state().error).toMatch(/can't reach the App Store/);
+    expect(await pro.restore()).toBe('failed');
+  });
+  it('rule 42w: a store that refuses its second listener takes back the first, so a retry never doubles them', async () => {
+    kit.errorListenerThrows = true;
+    const pro = load();
+    await pro.startPro();
+    expect(kit.purchaseListeners).toBe(0);
+    kit.errorListenerThrows = false;
+    await pro.buy();
+    expect(kit.purchaseListeners).toBe(1);
+  });
+  it('two Restore taps at once get the same answer', async () => {
+    const pro = load();
+    await pro.startPro();
+    kit.owned = [PRO];
+    const [a, b] = await Promise.all([pro.restore(), pro.restore()]);
+    expect([a, b]).toEqual(['restored', 'restored']);
+  });
+});
+
+describe('the browser preview (pro.ts, secret.ts)', () => {
+  it('starts free, "buying" turns Pro on, and restore reports what is true', async () => {
+    let pro!: typeof import('../pro.ts');
+    jest.isolateModules(() => { pro = require('../pro.ts'); });
+    expect(pro.isPro()).toBe(false);
+    expect(await pro.restore()).toBe('none');
+    await pro.buy();
+    expect(pro.isPro()).toBe(true);
+    expect(await pro.restore()).toBe('restored');
+  });
+  it('the keychain stand-in keeps values in the browser storage, and reports a storage that refuses', async () => {
+    const mem = new Map<string, string>();
+    const g = globalThis as { localStorage?: unknown };
+    const before = g.localStorage;
+    g.localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); } };
+    let secret!: typeof import('../secret.ts');
+    jest.isolateModules(() => { secret = jest.requireActual('../secret.ts'); });
+    expect(await secret.readSecret('applock')).toBeNull();
+    expect(await secret.writeSecret('applock', '1')).toBe(true);
+    expect(await secret.readSecret('applock')).toBe('1');
+    g.localStorage = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+    expect(await secret.readSecret('applock')).toBeUndefined();
+    expect(await secret.writeSecret('applock', '1')).toBe(false);
+    g.localStorage = before;
+  });
+});

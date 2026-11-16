@@ -1,7 +1,7 @@
 // Spreadsheets out of the app. Both open in Excel and Numbers; plain numbers (no £) so they can be added up and imported.
 import { CATEGORIES, category, KIND_NAME } from './categories';
 import { plain } from './money';
-import { type Business, type Data, quarterTotals, totals } from './model';
+import { type Business, type Data, ledger, quarterTotals, totals } from './model';
 import { fmtDate, quarterOf, taxYearLabel, taxYearOf, taxYearRange } from './taxyear';
 
 const cell = (v: unknown) => {
@@ -32,7 +32,7 @@ export const isolateRtl = (s: string) => (/[֐-ࣿיִ-﷿ﹰ-\uFEFF]/.test(s) ? 
  */
 export function packGroups(d: Data, taxYear: number): Business[][] {
   const { start, end } = taxYearRange(taxYear);
-  const shown = d.businesses.filter(b => !b.archived || totals(d.entries, start, end, b.id).count > 0);
+  const shown = d.businesses.filter(b => !b.archived || totals(ledger(d), start, end, b.id).count > 0);
   const lets = shown.filter(b => b.kind === 'property');
   return [...shown.filter(b => b.kind === 'self').map(b => [b]), ...(lets.length ? [lets] : [])];
 }
@@ -44,7 +44,7 @@ export function packGroups(d: Data, taxYear: number): Business[][] {
  */
 export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
   const b = bs[0];
-  const rows = quarterTotals(d.entries, bs.map(x => x.id), taxYear);
+  const rows = quarterTotals(ledger(d), bs.map(x => x.id), taxYear);
   const cats = CATEGORIES.filter(c => c.kind === b.kind);
   const form = b.kind === 'self' ? 'SA103F (self-employment)' : 'SA105 (UK property)';
   const { start, end } = taxYearRange(taxYear);
@@ -87,7 +87,7 @@ export function allEntries(d: Data, taxYear?: number): string {
   const biz = new Map(d.businesses.map(b => [b.id, b]));
   const out = [line(['Date', 'Tax year', 'Quarter', 'Business', 'Business type', 'In or out', 'Category', 'HMRC box', 'Description',
     'Amount', 'Signed amount', 'Note', 'ID'])];
-  const rows = d.entries.filter(e => taxYear === undefined || taxYearOf(e.date) === taxYear)
+  const rows = ledger(d).filter(e => taxYear === undefined || taxYearOf(e.date) === taxYear)
     .sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
   for (const e of rows) {
     const b = biz.get(e.businessId);

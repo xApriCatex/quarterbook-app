@@ -10,12 +10,12 @@ const let_ = (id: string, name: string, sort: number): Business => ({ id, name, 
 
 describe('42m right-to-left names in the quarter pack', () => {
   it('isolates a Hebrew or Arabic name joined with others, and leaves English names alone', () => {
-    const d: Data = { businesses: [let_('a', 'Flat 2', 0), let_('b', 'דירה 3', 1), let_('c', 'شقة ٤', 2)], entries: [], settings: DEFAULT_SETTINGS };
+    const d: Data = { businesses: [let_('a', 'Flat 2', 0), let_('b', 'דירה 3', 1), let_('c', 'شقة ٤', 2)], entries: [], trips: [], settings: DEFAULT_SETTINGS };
     const csv = quarterPack(d, d.businesses, 2026);
     expect(csv).toContain(`UK property business,Flat 2 + ${FSI}דירה 3${PDI} + ${FSI}شقة ٤${PDI}`);
   });
   it('a single name is the whole cell, so it is written as typed', () => {
-    const d: Data = { businesses: [let_('b', 'דירה 3', 0)], entries: [], settings: DEFAULT_SETTINGS };
+    const d: Data = { businesses: [let_('b', 'דירה 3', 0)], entries: [], trips: [], settings: DEFAULT_SETTINGS };
     expect(quarterPack(d, d.businesses, 2026)).toContain('UK property business,דירה 3\r\n');
   });
   it('isolateRtl marks only text with right-to-left letters', () => {

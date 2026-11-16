@@ -1,5 +1,6 @@
 // The records and the rules that turn them into totals. Pure functions only, so they can be tested on Windows.
 import { type BusinessKind, category, type Flow } from './categories';
+import { mileageEntries } from './mileage';
 import { addDays, exportYear, quarterOf, quarters, taxYearOf, taxYearRange } from './taxyear';
 
 export type Business = { id: string; name: string; kind: BusinessKind; archived: boolean; sort: number; createdAt: number };
@@ -15,15 +16,45 @@ export type Entry = {
   note: string;
   createdAt: number;
   updatedAt: number;
+  /** Receipt photo file names in the app's own receipts folder (Pro adds them; anyone keeps them). Absent = none. */
+  receipts?: string[];
 };
 
+/** One business journey, claimed at HMRC's flat mileage rate (mileage.ts). Distance in tenths of a mile, so 3.4 miles is 34. */
+export type Trip = {
+  id: string;
+  businessId: string;
+  date: string;
+  tenths: number;
+  vehicle: Vehicle;
+  purpose: string;
+  createdAt: number;
+  updatedAt: number;
+};
+export type Vehicle = 'car' | 'motorcycle';
+
 export type Settings = { onboarded: boolean; setAsidePct: number; haptics: boolean; lastBusinessId: string | null; packsShared: number };
-export type Data = { businesses: Business[]; entries: Entry[]; settings: Settings };
+export type Data = { businesses: Business[]; entries: Entry[]; trips: Trip[]; settings: Settings };
 
 export const DEFAULT_SETTINGS: Settings = { onboarded: false, setAsidePct: 25, haptics: true, lastBusinessId: null, packsShared: 0 };
 
 export function newId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+/**
+ * Every money line the totals count: the entries, plus each trip's mileage claim as a travel expense (mileage.ts). Trips
+ * count whether or not the user has Pro: Pro only gates adding new ones, never what is already in the book.
+ */
+const ledgers = new WeakMap<Data, Entry[]>();
+export function ledger(d: Data): Entry[] {
+  let l = ledgers.get(d);
+  if (!l) {
+    const claims = mileageEntries(d.trips ?? [], d.businesses);
+    l = claims.length ? [...d.entries, ...claims].sort(byNewest) : d.entries;
+    ledgers.set(d, l);
+  }
+  return l;
 }
 
 /** Newest first; same day, most recently added first. */
@@ -63,8 +94,9 @@ export function totals(entries: Entry[], from: string, to: string, businessId?: 
  */
 export function quarterCards(d: Data, todayDate: string): { business: Business; retired: boolean }[] {
   const { start } = taxYearRange(taxYearOf(todayDate));
+  const all = ledger(d);
   return d.businesses
-    .filter(b => !b.archived || totals(d.entries, start, todayDate, b.id).count > 0)
+    .filter(b => !b.archived || totals(all, start, todayDate, b.id).count > 0)
     .map(b => ({ business: b, retired: b.archived }));
 }
 
@@ -94,12 +126,13 @@ export function homeFigures(d: Data, todayDate: string) {
   const year = taxYearOf(todayDate);
   const yr = taxYearRange(year);
   const q = quarterOf(todayDate);
+  const all = ledger(d);
   const cards = quarterCards(d, todayDate).map(c => ({
     ...c,
-    year: totals(d.entries, yr.start, todayDate, c.business.id),
-    quarter: totals(d.entries, q.start, todayDate, c.business.id),
+    year: totals(all, yr.start, todayDate, c.business.id),
+    quarter: totals(all, q.start, todayDate, c.business.id),
   }));
-  return { year, q, cards, aside: setAside(d.entries, d.businesses, year, d.settings.setAsidePct, todayDate) };
+  return { year, q, cards, aside: setAside(all, d.businesses, year, d.settings.setAsidePct, todayDate) };
 }
 
 export type Suggestion = { title: string; category: string; flow: Flow; businessId: string };
@@ -170,7 +203,24 @@ export function isEntry(e: unknown, kinds: Map<string, BusinessKind>): e is Entr
   const c = isText(o.category) ? category(o.category) : undefined;
   return !!kind && (o.flow === 'in' || o.flow === 'out') && Number.isInteger(o.amount) && (o.amount as number) > 0
     && (o.amount as number) <= MAX_PENCE && isRealDate(o.date) && !!c && c.kind === kind && c.flow === o.flow
-    && isText(o.title) && isText(o.note) && isTime(o.createdAt) && isTime(o.updatedAt);
+    && isText(o.title) && isText(o.note) && isTime(o.createdAt) && isTime(o.updatedAt) && isReceiptList(o.receipts);
+}
+
+/** The most photos one entry keeps. */
+export const MAX_RECEIPTS = 4;
+/** A receipt file name the app made itself: nothing that could reach outside its own folder. */
+export const isReceiptName = (v: unknown): v is string => isText(v) && /^[a-z0-9]{6,40}[.](jpg|png)$/.test(v);
+const isReceiptList = (v: unknown) => v === undefined
+  || (Array.isArray(v) && v.length <= MAX_RECEIPTS && v.every(isReceiptName) && new Set(v).size === v.length);
+
+/** The longest trip one line can hold: 99,999.9 miles. */
+export const MAX_TENTHS = 999_999;
+
+export function isTrip(t: unknown, kinds: Map<string, BusinessKind>): t is Trip {
+  const o = t as Record<string, unknown>;
+  return !!o && typeof o === 'object' && isText(o.id) && !!o.id && isText(o.businessId) && kinds.has(o.businessId)
+    && isRealDate(o.date) && Number.isInteger(o.tenths) && (o.tenths as number) > 0 && (o.tenths as number) <= MAX_TENTHS
+    && (o.vehicle === 'car' || o.vehicle === 'motorcycle') && isText(o.purpose) && isTime(o.createdAt) && isTime(o.updatedAt);
 }
 
 /** Settings with anything odd put back to its default. */
@@ -221,7 +271,14 @@ export function checkData(raw: unknown): { data: Data; bad: number } {
   };
   const businesses = keep(o.businesses, isBusiness);
   const kinds = new Map(businesses.map(b => [b.id, b.kind]));
-  const entries = keep(o.entries, (e): e is Entry => isEntry(e, kinds));
+  // An empty photo list is the same as none, so a save and a reload read back alike.
+  const entries = keep(o.entries, (e): e is Entry => isEntry(e, kinds)).map(e => (e.receipts && !e.receipts.length ? withoutReceipts(e) : e));
+  const trips = keep(o.trips, (t): t is Trip => isTrip(t, kinds));
   const { settings, fixed } = checkSettings(o.settings);
-  return { data: { businesses, entries, settings }, bad: bad + fixed };
+  return { data: { businesses, entries, trips, settings }, bad: bad + fixed };
+}
+
+export function withoutReceipts(e: Entry): Entry {
+  const { receipts: _gone, ...rest } = e;
+  return rest;
 }

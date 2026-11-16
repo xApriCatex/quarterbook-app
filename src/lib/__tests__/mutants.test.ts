@@ -148,7 +148,7 @@ describe('records read back from storage or a backup', () => {
     expect(checkSettings({ packsShared: 1.5 }).fixed).toBe(1);
   });
   it('a list that is missing is empty; a list that is not a list counts as damaged', () => {
-    expect(checkData({})).toEqual({ data: { businesses: [], entries: [], settings: DEFAULT_SETTINGS }, bad: 0 });
+    expect(checkData({})).toEqual({ data: { businesses: [], entries: [], trips: [], settings: DEFAULT_SETTINGS }, bad: 0 });
     expect(checkData({ businesses: 'x', entries: {} }).bad).toBe(2);
     expect(checkData({ businesses: 'x' }).data.businesses).toEqual([]);
   });
@@ -215,7 +215,7 @@ describe('Undo after deleting an entry', () => {
     const b = store.saveBusiness({ name: 'Plumbing', kind: 'self' });
     const e = store.saveEntry({ businessId: b.id, flow: 'out', amount: 500, date: '2026-05-01', category: 'se.repairs', title: 'x', note: '' });
     store.removeEntry(e.id);
-    store.replaceAllData({ businesses: [], entries: [], settings: { ...DEFAULT_SETTINGS, onboarded: true } });
+    store.replaceAllData({ businesses: [], entries: [], trips: [], settings: { ...DEFAULT_SETTINGS, onboarded: true } });
     store.undoDelete();
     expect(store.getData().entries).toEqual([]);
     expect(store.recentlyDeleted(Date.now())).toBeNull();

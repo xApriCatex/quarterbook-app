@@ -5,7 +5,7 @@
 
 /** Shared with the fake below, so every test reads the fake's state as it is now (rule 42b), not a copy made at load. */
 const mockSql = {
-  failOpen: true, opens: 0, busy: false, failTidy: false,
+  failOpen: true, opens: 0, busy: false, failTidy: false, version: 1,
   log: [] as string[],
   tables: new Map<string, Map<string, Record<string, unknown>>>(),
 };
@@ -21,7 +21,7 @@ jest.mock('expo-sqlite', () => ({
     };
     const busy = () => { if (mockSql.busy) throw new Error('SQLITE_BUSY: database is locked'); };
     return {
-      getFirstSync: () => ({ user_version: 1 }),
+      getFirstSync: () => ({ user_version: mockSql.version }),
       getAllSync: (sql: string) => {
         mockSql.log.push(sql); busy();
         return [...table(/FROM (\w+)/.exec(sql)![1]).values()];
@@ -55,7 +55,7 @@ function launch(): Store {
 const rows = (t: string) => mockSql.tables.get(t)?.size ?? 0;
 
 beforeEach(() => {
-  Object.assign(mockSql, { failOpen: true, opens: 0, busy: false, failTidy: false, log: [] });
+  Object.assign(mockSql, { failOpen: true, opens: 0, busy: false, failTidy: false, version: 1, log: [] });
   mockSql.tables.clear();
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -167,6 +167,7 @@ describe('rule 42r on the phone: a restore reopens exactly as restored', () => {
     const { fromBackup, toBackup } = jest.requireActual('../backup') as typeof import('../backup');
     const store = seeded();
     const backup: import('../model').Data = {
+      trips: [],
       businesses: [
         { id: 'b1', name: 'Plumbing', kind: 'self', archived: false, sort: 0, createdAt: 1.5 },
         { id: 'b2', name: 'Flat 2', kind: 'property', archived: true, sort: 1, createdAt: 2 },
@@ -185,5 +186,20 @@ describe('rule 42r on the phone: a restore reopens exactly as restored', () => {
     expect(byId(again.getData().entries)).toEqual(byId(restored.entries));
     expect(byId(again.getData().businesses)).toEqual(byId(restored.businesses));
     expect(again.getData().settings).toEqual(restored.settings);
+  });
+});
+
+describe('the Pro upgrade on a phone that already has records', () => {
+  it('a book from before Pro (version 2) gets only the receipts column and the mileage table, and its records are kept', () => {
+    mockSql.failOpen = false;
+    mockSql.version = 2;
+    mockSql.tables.set('business', new Map([['b1', { id: 'b1', name: 'Plumbing', kind: 'self', archived: 0, sort: 0, created_at: 1 }]]));
+    const store = launch();
+    expect(store.getData().businesses.map(b => b.name)).toEqual(['Plumbing']);
+    expect(store.getData().trips).toEqual([]);
+    const ran = mockSql.log.filter(l => /CREATE TABLE|ALTER TABLE|user_version =/.test(l));
+    expect(ran).toHaveLength(2);
+    expect(ran[0]).toMatch(/ALTER TABLE entry ADD COLUMN receipts[\s\S]*CREATE TABLE trip/);
+    expect(ran[1]).toBe('PRAGMA user_version = 3');
   });
 });

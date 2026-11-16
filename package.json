@@ -14,10 +14,14 @@
     "expo-font": "~58.0.12",
     "expo-glass-effect": "~58.0.5",
     "expo-haptics": "~58.0.8",
+    "expo-iap": "^6.5.0",
     "expo-image": "~58.0.18",
+    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
+    "expo-local-authentication": "~58.0.3",
     "expo-print": "~58.0.9",
     "expo-router": "~58.0.31",
+    "expo-secure-store": "~58.0.3",
     "expo-sharing": "~58.0.23",
     "expo-splash-screen": "~58.0.14",
     "expo-sqlite": "~58.0.17",
@@ -68,6 +72,8 @@
       "/__tests__/fixtures/",
       "/__tests__/scan-jsx.ts$"
     ],
-    "modulePathIgnorePatterns": ["<rootDir>/.stryker-tmp/"]
+    "modulePathIgnorePatterns": [
+      "<rootDir>/.stryker-tmp/"
+    ]
   }
 }
