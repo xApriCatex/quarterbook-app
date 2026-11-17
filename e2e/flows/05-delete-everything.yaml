@@ -28,10 +28,12 @@ name: Delete everything
 - extendedWaitUntil:
     visible: "This cannot be undone\\."
     timeout: 15000
-# The row underneath says "Delete everything" too: press the button in Apple's question, below its message.
+# The row underneath says "Delete everything" too, and sits lower on the screen than the question (run 43995240952
+# tapped it instead): press the button between the question's message and its Cancel.
 - tapOn:
     text: "Delete everything"
     below: "This cannot be undone\\."
+    above: "Cancel"
 - extendedWaitUntil:
     visible: "Your tax records, kept in seconds"
     timeout: 30000
