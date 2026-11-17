@@ -75,9 +75,17 @@ export function mileageEntries(trips: Trip[], businesses: Business[]): Entry[] {
   return out;
 }
 
-/** Miles typed as "12" or "3.4" (one decimal place at most) to tenths; null when it isn't a distance. */
+/**
+ * Miles typed as "12" or "3.4" (one decimal place at most) to tenths; null when it isn't a distance. Rule 43p: what the
+ * screen shows can be typed back: group marks as fmtMiles writes them ("1,234.5"), spaces, Arabic-Indic and Persian
+ * digits, and the decimal comma an iPhone set to many regions types ("12,5").
+ */
 export function milesToTenths(text: string): number | null {
-  const m = /^\s*(\d{1,5})(?:[.](\d)?)?\s*$/.exec(text);
+  let t = text.replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/٫/g, '.').replace(/[\s  ٬']/g, '');
+  if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(',', '.'); // a comma before one or two digits is a decimal comma
+  else if (/^\d{1,3}(,\d{3})+([.]\d*)?$/.test(t)) t = t.replace(/,/g, ''); // group marks in their proper places only
+  const m = /^(\d{1,5})(?:[.](\d)?)?$/.exec(t);
   if (!m) return null;
   const tenths = Number(m[1]) * 10 + Number(m[2] ?? 0);
   return tenths > 0 ? tenths : null;

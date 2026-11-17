@@ -1,7 +1,7 @@
 // The mileage maths against HMRC's published rates, the version 2 backup (trips and receipt photos), and the year-end page.
 import { readBackup, toBackup } from '../backup';
 import { allEntries } from '../csv';
-import { claimFor, mileageEntries, milesToTenths, tripClaims } from '../mileage';
+import { claimFor, fmtMiles, mileageEntries, milesToTenths, tripClaims } from '../mileage';
 import type { Business, Data, Entry, Trip } from '../model';
 import { esc, yearEndHtml, yearEndName } from '../yearend';
 
@@ -80,7 +80,17 @@ describe('mileage at HMRC simplified-expenses rates', () => {
     expect(milesToTenths('12')).toBe(120);
     expect(milesToTenths(' 3.4 ')).toBe(34);
     expect(milesToTenths('3.')).toBe(30);
-    for (const bad of ['0', '0.0', '1.25', 'abc', '', '-3', '1,000', '123456']) expect(milesToTenths(bad)).toBeNull();
+    for (const bad of ['0', '0.0', '1.25', 'abc', '', '-3', '123456', '1,00,0', '12,50', '1.000,5']) expect(milesToTenths(bad)).toBeNull();
+  });
+  it('43p: the miles box reads back what the screen shows, and local digits and marks', () => {
+    expect(milesToTenths('1,000')).toBe(10000);
+    expect(milesToTenths('1,234.5')).toBe(12345);
+    expect(milesToTenths('1 234,5')).toBe(12345); // a space as the group mark, a decimal comma
+    expect(milesToTenths('12,5')).toBe(125);
+    expect(milesToTenths('١٢٫٥')).toBe(125); // Arabic-Indic 12.5
+    expect(milesToTenths('۱۲')).toBe(120); // Persian 12
+    expect(milesToTenths('1 000')).toBe(10000);
+    expect(milesToTenths(fmtMiles(12345).replace(/ miles?$/, ''))).toBe(12345);
   });
   it('trips become travel costs: box 20 for a trade, box 29 (pr.travel) for property', () => {
     const bs = [B('s1', 'Plumbing'), B('p1', 'Flat 2', 'property')];

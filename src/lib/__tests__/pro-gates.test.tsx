@@ -105,6 +105,17 @@ describe('Pro gate: the photo buttons on the Add screen', () => {
     expect(screen.queryByLabelText('Close the photo')).toBeNull();
     mockParams = {};
   });
+  it('43p: an entry whose records arrive after the screen opened is filled in once they are there', async () => {
+    mockParams = { id: 'e1' };
+    await render(<Add />);
+    expect(screen.getByText('Entry not found')).toBeTruthy();
+    await act(async () => store.replaceAllData({ ...one, entries: [E('e1', 'b1', { amount: 4250, title: 'Boiler parts' })] }));
+    expect(screen.queryByText('Entry not found')).toBeNull();
+    expect(screen.getByDisplayValue('Boiler parts')).toBeTruthy();
+    expect(screen.getByLabelText(/^Amount .*42[.]50/)).toBeTruthy();
+    expect(screen.getByText('Save changes')).toBeTruthy();
+    mockParams = {};
+  });
   it('lock on: the full-size receipt hides for the app switcher and steps aside while locked (Codex r2)', async () => {
     const { AppState } = require('react-native');
     const { LockGate } = require('../../components/lock-gate');

@@ -208,7 +208,7 @@ export async function buy() {
   }
   // Rule 43l: the tap is acted on only if it still holds now: Pro not already on (a restore landed meanwhile) and the
   // person still in the app, so Apple's sheet never opens behind them.
-  if (state.status === 'owned' || AppState.currentState !== 'active') {
+  if (isPro() || AppState.currentState !== 'active') {
     set({ busy: false });
     return;
   }

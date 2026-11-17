@@ -40,8 +40,10 @@ function Add() {
   const big = useBigText();
   const t = useToday(); // re-checked at midnight and on return to the app
   const editing = id ? d.entries.find(e => e.id === id) : undefined;
-  // A link to an entry that isn't there (an old link, a typo) says so, instead of opening a blank "New entry".
-  const [missing] = useState(() => !!id && !editing);
+  // A link to an entry that isn't there (an old link, a typo) says so, instead of opening a blank "New entry". Rule 43p:
+  // if the records arrive after the screen opened (a read retried), the entry is shown once it is there.
+  const [seenId, setSeenId] = useState(editing?.id ?? null);
+  const missing = !!id && !editing && !seenId;
   const businesses = activeBusinesses(d);
   const startBiz = editing?.businessId ?? (businesses.find(b => b.id === d.settings.lastBusinessId) ?? businesses[0])?.id;
 
@@ -64,6 +66,16 @@ function Add() {
   const [viewing, setViewing] = useState<{ uri: string; number: number } | null>(null);
   const { pro } = usePro();
   const photoCount = kept.length + picked.length;
+
+  // Rule 43p: the entry turned up after the screen opened (the editor wasn't showing, so nothing was typed): fill it in once.
+  if (editing && seenId !== editing.id) {
+    setSeenId(editing.id);
+    setFlow(editing.flow); setAmount(penceToText(editing.amount)); setBusinessId(editing.businessId); setTitle(editing.title);
+    setCat(editing.category); setCatChosen(true); setDate(editing.date); setNote(editing.note);
+    setOtherDate(editing.date !== t && editing.date !== addDays(t, -1)); setKept(editing.receipts ?? []);
+  }
+  // A new entry opened before any income source was there: the source picked by default once they arrive.
+  if (!businessId && startBiz) setBusinessId(startBiz);
 
   const biz = d.businesses.find(b => b.id === businessId) ?? businesses[0];
   const kind = biz?.kind ?? 'self';
