@@ -1,0 +1,70 @@
+# Settings shows what the phone holds; the Pro parts (app lock, a second income source) say they are Pro and stay
+# off; the privacy policy opens inside the app. Runs after 02 (one income source, two entries).
+appId: app.quarterbook
+name: Settings, Pro locks and Privacy
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 60000
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Income sources, 1 ›"
+    timeout: 15000
+- assertVisible: "Quarterbook Pro, ›"
+- assertVisible: "Set aside for tax"
+- assertVisible: "Part of Quarterbook Pro"
+- takeScreenshot: 12-settings
+
+# The app lock is Pro: turning it on says so and opens the Pro screen instead of locking anything.
+# The label and the switch both read "App lock": tap the switch by its hidden name.
+- tapOn:
+    id: "switch-lock"
+- extendedWaitUntil:
+    visible: "The app lock is part of Quarterbook Pro\\."
+    timeout: 15000
+- tapOn: "OK"
+- extendedWaitUntil:
+    visible: "What Pro adds"
+    timeout: 15000
+- assertNotVisible: "Quarterbook is locked"
+
+# A second income source is Pro; the first stays free and is listed.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 60000
+- assertNotVisible: "Quarterbook is locked"
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Income sources, 1 ›"
+    timeout: 15000
+- tapOn: "Income sources, 1 ›"
+- extendedWaitUntil:
+    visible: "A second income source is part of Quarterbook Pro\\..*"
+    timeout: 15000
+- assertVisible: "See Quarterbook Pro"
+- assertNotVisible: "Name of the new income source"
+- takeScreenshot: 13-second-source-locked
+
+# The privacy policy, inside the app.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 60000
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Income sources, 1 ›"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Privacy policy"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Privacy policy"
+- extendedWaitUntil:
+    visible: "Quarterbook collects no data"
+    timeout: 15000
+- assertVisible: "Where your records are kept"
+- takeScreenshot: 14-privacy

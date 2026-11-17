@@ -1,0 +1,81 @@
+# Adding a cost (amount on the number pad, description, category picked from HMRC's list) and a sale, and the
+# Quarter screen's totals moving with each; then the app is closed and opened again and the figures are still there.
+# Runs after 01 (the app keeps its state). run.sh then reads the two entries back from the app's own database.
+appId: app.quarterbook
+name: Money out and money in change the quarter
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 60000
+- assertVisible: "Profit: £0\\.00"
+
+# Money out: £12.50 at Screwfix, Stock and materials.
+- tapOn: "Add money in or out"
+- extendedWaitUntil:
+    visible: "New entry"
+    timeout: 15000
+- assertVisible: "Type an amount"
+- tapOn: "1"
+- tapOn: "2"
+- tapOn: "Decimal point"
+- tapOn: "5"
+- tapOn: "0"
+- assertVisible: "Amount £12\\.50"
+- tapOn: "Description"
+- inputText: "Screwfix"
+- pressKey: Enter
+- tapOn: "Category: Choose a category"
+- extendedWaitUntil:
+    visible: "What was it for\\?"
+    timeout: 10000
+- tapOn: "Stock and materials\\. .*"
+- extendedWaitUntil:
+    visible: "Category: Stock and materials"
+    timeout: 10000
+- takeScreenshot: 04-money-out
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Money out: .£12\\.50"
+    timeout: 15000
+- assertVisible: "Money in: £0\\.00"
+# A cost with no income yet is a loss, not a negative profit.
+- assertVisible: "Loss: £12\\.50"
+- assertVisible: "Screwfix, .*money out .£12\\.50"
+
+# Money in: £250 from Mrs Patel. Income gets its obvious category without asking.
+- tapOn: "Add money in or out"
+- extendedWaitUntil:
+    visible: "New entry"
+    timeout: 15000
+- tapOn: "Money in"
+- tapOn: "2"
+- tapOn: "5"
+- tapOn: "0"
+- assertVisible: "Amount £250"
+- tapOn: "Description"
+- inputText: "Mrs Patel"
+- pressKey: Enter
+- assertVisible: "Category: Sales and takings"
+- takeScreenshot: 05-money-in
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Money in: \\+£250\\.00"
+    timeout: 15000
+- assertVisible: "Money out: .£12\\.50"
+- assertVisible: "Profit: £237\\.50"
+- assertVisible: "This quarter: \\+£250\\.00 in, .£12\\.50 out"
+# 25% of £237.50, whichever way the half penny is rounded.
+- assertVisible: "Set aside \\(25% of profit\\): £59\\.3[78]"
+- assertVisible: "Mrs Patel, .*money in \\+£250\\.00"
+- takeScreenshot: 06-quarter-totals
+
+# Closed and opened again: the figures come back from storage, not from memory.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Profit: £237\\.50"
+    timeout: 60000
+- assertVisible: "Money in: \\+£250\\.00"
+- assertVisible: "Money out: .£12\\.50"
+- takeScreenshot: 07-quarter-after-restart

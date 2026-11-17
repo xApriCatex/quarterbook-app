@@ -1,0 +1,65 @@
+# Export: the quarter pack for the income source is offered free; the year-end PDF is Pro and, without a purchase,
+# says so and opens the Pro screen. On the simulator there is no App Store to buy from: Get Pro and Restore must
+# answer in words and leave Pro off, never crash or unlock. Runs after 02.
+appId: app.quarterbook
+name: Export, and Pro locked without the App Store
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 60000
+- tapOn: "Export"
+- extendedWaitUntil:
+    visible: "Share quarter pack"
+    timeout: 15000
+- assertVisible: "Plumbing"
+- assertVisible: "Self-employed work · 2 entries in .*"
+- assertVisible: "Share all entries for .*"
+- assertVisible: "Save a backup"
+- takeScreenshot: 08-export
+
+# The year-end PDF is part of Pro: a plain message, then the Pro screen.
+- tapOn: "Year-end PDF \\(Pro\\)"
+- extendedWaitUntil:
+    visible: "The year-end PDF is part of Quarterbook Pro\\..*"
+    timeout: 15000
+- tapOn: "OK"
+- extendedWaitUntil:
+    visible: "What Pro adds"
+    timeout: 15000
+- assertVisible: "Free, with or without Pro"
+- assertVisible: "Restore purchase"
+- assertNotVisible: "Pro is on"
+- takeScreenshot: 09-pro
+
+# No App Store here: asking to buy must come back with Pro still off and the screen still working.
+- tapOn: "Get Pro"
+- extendedWaitUntil:
+    visible: "Get Pro"
+    timeout: 60000
+- assertNotVisible: "Pro is on"
+- takeScreenshot: 10-pro-after-buy
+# The App Store may answer with its own sheet or message; close whatever came up the way a person would.
+- runFlow:
+    when:
+      visible: "OK"
+    commands:
+      - tapOn: "OK"
+- tapOn: "Restore purchase"
+# Restore asks Apple to sync; a simulator with no Apple account may first ask to sign in. Say Cancel, as a person
+# without the account would: the app must then still answer in words.
+- extendedWaitUntil:
+    visible: "(No purchase found|Couldn't check|Cancel)"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Cancel"
+    commands:
+      - tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "(No purchase found|Couldn't check)"
+    timeout: 60000
+- takeScreenshot: 11-pro-after-restore
+- tapOn: "OK"
+- assertNotVisible: "Pro is on"
+- assertVisible: "Get Pro"

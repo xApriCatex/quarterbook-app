@@ -48,3 +48,8 @@ credentials.json
 
 # mutation testing scratch (the report in reports/mutation is kept)
 .stryker-tmp/
+# robot run and pipeline outputs, and the mutation report (too big for the app repo)
+reports/mutation/
+sim-app/
+e2e-out/
+BUILT-FROM.txt

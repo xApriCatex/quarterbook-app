@@ -154,7 +154,7 @@ export function Row({ label, value, onPress, danger, hint }: { label: string; va
   );
 }
 
-export function SwitchRow({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+export function SwitchRow({ label, hint, value, onChange, testID }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; testID?: string }) {
   const st = useSt();
   const c = useC();
   return (
@@ -163,7 +163,7 @@ export function SwitchRow({ label, hint, value, onChange }: { label: string; hin
         <Text style={st.rowText}>{label}</Text>
         {hint ? <Muted>{hint}</Muted> : null}
       </View>
-      <Switch value={value} onValueChange={v => { tap(); onChange(v); }} trackColor={{ true: c.accent, false: c.line }} accessibilityLabel={label} />
+      <Switch value={value} onValueChange={v => { tap(); onChange(v); }} trackColor={{ true: c.accent, false: c.line }} accessibilityLabel={label} testID={testID} />
     </View>
   );
 }

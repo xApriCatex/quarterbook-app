@@ -79,7 +79,8 @@ export default function Settings() {
 
       <Group>
         <SwitchRow label="Vibration on tap" value={d.settings.haptics} onChange={v => attempt(() => setSetting('haptics', v))} />
-        <SwitchRow label="App lock" hint={pro ? 'Face ID or your passcode before Quarterbook opens' : 'Part of Quarterbook Pro'} value={locked}
+        {/* testID: the robot run taps the switch itself, not its label (PLAYBOOK-qa.md) */}
+        <SwitchRow label="App lock" testID="switch-lock" hint={pro ? 'Face ID or your passcode before Quarterbook opens' : 'Part of Quarterbook Pro'} value={locked}
           onChange={v => void changeLock(v)} />
       </Group>
 
