@@ -206,6 +206,12 @@ export async function buy() {
     set({ busy: false, error: iap && !nativeBroken ? NO_STORE : STORE_MISSING });
     return;
   }
+  // Rule 43l: the tap is acted on only if it still holds now: Pro not already on (a restore landed meanwhile) and the
+  // person still in the app, so Apple's sheet never opens behind them.
+  if (state.status === 'owned' || AppState.currentState !== 'active') {
+    set({ busy: false });
+    return;
+  }
   try {
     await iap.requestPurchase({ request: { apple: { sku: SKU } }, type: 'in-app' });
   } catch (e) {

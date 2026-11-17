@@ -1,6 +1,7 @@
 // Apple's own "enjoying Quarterbook?" rating prompt, asked only after a job went well: the share sheet for a quarter
 // pack has closed, the 1st and the 3rd time. Never on first launch, never after an error, never in Quarterbook's own
 // words. iOS itself shows it at most 3 times a year and may show nothing.
+import { AppState } from 'react-native';
 import * as StoreReview from 'expo-store-review';
 
 export const ASK_AT = [1, 3];
@@ -13,6 +14,7 @@ export async function afterPackShared(shared: number, save: (n: number) => boole
   try {
     if (!(await StoreReview.isAvailableAsync())) return;
     await new Promise(r => setTimeout(r, 1200)); // let the share sheet finish closing first
+    if (AppState.currentState !== 'active') return; // rule 43l: the person left meanwhile; never prompt in the background
     await StoreReview.requestReview();
   } catch {
     // A rating prompt is never worth an error message.

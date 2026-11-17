@@ -42,6 +42,8 @@ export async function applyRestore(r: { data: Data; photos: Photos }): Promise<v
 
 /** Builds and shares the year-end PDF for one HMRC business (Pro). */
 export async function shareYearEnd(bs: Business[], taxYear: number, todayDate: string): Promise<void> {
-  if (!isPro()) throw new Error(NEEDS_PRO.pdf);
-  await sharePdf(yearEndHtml(getData(), bs, taxYear, todayDate), yearEndName(bs, taxYear));
+  const allowed = () => { if (!isPro()) throw new Error(NEEDS_PRO.pdf); };
+  allowed();
+  // Asked again just before the share sheet (rule 43l): Pro can change while the page is drawn.
+  await sharePdf(yearEndHtml(getData(), bs, taxYear, todayDate), yearEndName(bs, taxYear), allowed);
 }

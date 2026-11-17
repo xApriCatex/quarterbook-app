@@ -3,25 +3,39 @@
 import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { AppState } from 'react-native';
 
 import { wipeCount } from './share';
 
-export async function sharePdf(html: string, name: string) {
+const drop = (uri: string) => {
+  try { const m = new File(uri); if (m.exists) m.delete(); } catch { /* in the cache: the next clean-up removes it */ }
+};
+
+/**
+ * `recheck` throws if the PDF may no longer be shared (Pro gone, say). Rule 43l: it runs after the page is drawn, right
+ * before the share sheet, together with the foreground check, so a "yes" from before the drawing is never acted on.
+ */
+export async function sharePdf(html: string, name: string, recheck: () => void = () => {}) {
   const mine = wipeCount();
   const made = await Print.printToFileAsync({ html });
   // Delete everything was tapped while the page was being drawn: the PDF of the deleted book is thrown away, never shared.
-  if (mine !== wipeCount()) {
-    try { const m = new File(made.uri); if (m.exists) m.delete(); } catch { /* in the cache: the next clean-up removes it */ }
-    return;
-  }
+  if (mine !== wipeCount()) return drop(made.uri);
+  let uri = made.uri;
   const f = new File(Paths.cache, `${name}.pdf`);
   try {
     if (f.exists) f.delete();
     await new File(made.uri).move(f);
+    uri = f.uri;
   } catch {
     // The page is made but couldn't be renamed: share it under the name iOS gave it rather than not at all.
-    await Sharing.shareAsync(made.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Save or send' });
-    return;
   }
-  await Sharing.shareAsync(f.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Save or send' });
+  try {
+    recheck();
+  } catch (e) {
+    drop(uri);
+    throw e;
+  }
+  // The person left the app while the page was drawn: no share sheet pops up behind them.
+  if (mine !== wipeCount() || AppState.currentState !== 'active') return drop(uri);
+  await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Save or send' });
 }

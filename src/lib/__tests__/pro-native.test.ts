@@ -22,6 +22,7 @@ const kit = {
   errorListenerThrows: false,
   purchaseListeners: 0,
   finished: 0,
+  sheets: 0,
   onPurchase: null as null | ((p: P) => Promise<void> | void),
   onError: null as null | ((e: { code: string; message?: string }) => void),
 };
@@ -32,7 +33,7 @@ const mockIap = {
   finishTransaction: async () => { kit.finished++; },
   restorePurchases: async () => {},
   fetchProducts: async () => { if (kit.products === 'throws') throw new Error('offline'); return kit.products; },
-  requestPurchase: async () => { if (kit.buyThrows) throw kit.buyThrows; },
+  requestPurchase: async () => { kit.sheets++; if (kit.buyThrows) throw kit.buyThrows; },
   purchaseUpdatedListener: (f: (p: P) => void) => { kit.purchaseListeners++; kit.onPurchase = f; return { remove: () => { kit.purchaseListeners--; } }; },
   purchaseErrorListener: (f: (e: { code: string; message?: string }) => void) => {
     if (kit.errorListenerThrows) throw new Error('native module missing');
@@ -42,17 +43,21 @@ const mockIap = {
 };
 
 let appState: ((s: string) => void)[] = [];
+let foreground = 'active';
 function load(withStore = true): Pro {
   let pro!: Pro;
   appState = [];
   // The app-state listener is caught on both copies of react-native (the shared one and this load's own): which one the
   // purchase code ends up calling depends on what an earlier test loaded, and a test run alone must see it too.
   const hear = ((_: string, h: (s: string) => void) => { appState.push(h); return { remove() {} }; }) as never;
+  const now = (rn: { AppState: object }) => Object.defineProperty(rn.AppState, 'currentState', { get: () => foreground, configurable: true });
   jest.spyOn(require('react-native').AppState, 'addEventListener').mockImplementation(hear);
+  now(require('react-native'));
   jest.isolateModules(() => {
     if (withStore) jest.doMock('expo-iap', () => mockIap);
     else jest.doMock('expo-iap', () => { throw new Error('Cannot find native module ExpoIap'); });
     const rn = require('react-native');
+    now(rn);
     jest.spyOn(rn.AppState, 'addEventListener').mockImplementation(hear);
     pro = require('../pro.native');
   });
@@ -65,7 +70,8 @@ beforeEach(() => {
   mockSecrets.clear();
   mockKeychain = 'ok';
   Object.assign(kit, { owned: [], checkFails: false, connects: true, buyThrows: null, products: [{ id: 'quarterbook.pro', displayPrice: '£19.99' }],
-    errorListenerThrows: false, purchaseListeners: 0, finished: 0, onPurchase: null, onError: null });
+    errorListenerThrows: false, purchaseListeners: 0, finished: 0, sheets: 0, onPurchase: null, onError: null });
+  foreground = 'active';
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -228,6 +234,25 @@ describe('Pro on the phone', () => {
     kit.errorListenerThrows = false;
     await pro.buy();
     expect(kit.purchaseListeners).toBe(1);
+  });
+  it('43l: Get Pro opens Apple\'s sheet only while the app is in front and Pro is not already on', async () => {
+    const pro = load();
+    await pro.startPro();
+    foreground = 'background';
+    await pro.buy();
+    expect(kit.sheets).toBe(0);
+    expect(pro._state()).toMatchObject({ busy: false, error: null });
+    foreground = 'active';
+    kit.owned = [PRO];
+    await pro.restore();
+    await pro.buy();
+    expect(kit.sheets).toBe(0);
+    kit.owned = [];
+    mockSecrets.clear();
+    const fresh = load();
+    await fresh.startPro();
+    await fresh.buy();
+    expect(kit.sheets).toBe(1);
   });
   it('two Restore taps at once get the same answer', async () => {
     const pro = load();

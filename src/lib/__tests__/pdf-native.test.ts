@@ -1,5 +1,7 @@
 // The year-end PDF on the phone (pdf.native.ts): a PDF still being drawn when Delete everything is tapped is thrown away,
 // never shared afterwards (rule 42w, Codex fault 3; the same pattern as Dimroom's share).
+import { AppState } from 'react-native';
+
 import { sharePdf } from '../pdf.native';
 import { clearFiles } from '../share.native';
 
@@ -36,6 +38,26 @@ it('a PDF made with nothing in between is shared under its own name', async () =
   mockPrint.release();
   await done;
   expect(mockShared).toEqual(['cache/quarterbook-2026.pdf']);
+});
+it('43l: the person left the app while the PDF was drawn: no share sheet, and the made file is removed', async () => {
+  const done = sharePdf('<p>year</p>', 'quarterbook-2026');
+  await tick();
+  const s = jest.replaceProperty(AppState, 'currentState', 'background');
+  mockPrint.release();
+  await done;
+  s.restore();
+  expect(mockShared).toEqual([]);
+  expect([...mockDisk].filter(u => u.endsWith('.pdf'))).toEqual([]);
+});
+it('43l: the share is asked again after drawing: a refusal then shares nothing and removes the file', async () => {
+  let pro = true;
+  const done = sharePdf('<p>year</p>', 'quarterbook-2026', () => { if (!pro) throw new Error('needs Pro'); });
+  await tick();
+  pro = false;
+  mockPrint.release();
+  await expect(done).rejects.toThrow('needs Pro');
+  expect(mockShared).toEqual([]);
+  expect([...mockDisk].filter(u => u.endsWith('.pdf'))).toEqual([]);
 });
 it('Delete everything while the PDF is being drawn: it is never shared, and the made file is removed', async () => {
   const done = sharePdf('<p>year</p>', 'quarterbook-2026');

@@ -295,7 +295,7 @@ describe('free forever: backups never need Pro', () => {
     expect(missing).toBe(2);
     const r = backup.readBackup(text, '2026-11-07');
     expect(r.photos).toEqual({ 'abc123def.jpg': JPG });
-    expect(r.skipped).toBe(0); // the file itself is whole: it never names a photo it doesn't hold
+    expect(r.data.entries[0].receipts).toEqual(['abc123def.jpg']); // the file itself is whole: it never names a photo it doesn't hold
   });
 });
 

@@ -1,5 +1,7 @@
 // The rating prompt after a quarter pack is shared: counted every time, asked at the 1st and 3rd only, and nothing
 // asked when the count could not be saved.
+import { AppState } from 'react-native';
+
 import { checkSettings } from '../model';
 import { afterPackShared } from '../rate';
 
@@ -25,6 +27,15 @@ test('asked after the 1st and 3rd pack only', async () => {
   }
   expect(saved).toBe(5);
   expect(asks).toEqual([1, 3]);
+});
+
+test('43l: nothing asked when the person left the app during the pause', async () => {
+  const s = jest.replaceProperty(AppState, 'currentState', 'background');
+  const done = afterPackShared(0, () => true);
+  await jest.advanceTimersByTimeAsync(1200);
+  await done;
+  s.restore();
+  expect(mockAsked).toEqual([]);
 });
 
 test('nothing asked when the count was not saved', async () => {
