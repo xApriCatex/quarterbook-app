@@ -14,6 +14,17 @@ const SETTINGS = { onboarded: true, setAsidePct: 25, haptics: false, lastBusines
 const sum = (m: Map<string, number>, ts: Trip[]) => ts.reduce((s, t) => s + (m.get(t.id) ?? 0), 0);
 
 describe('mileage at HMRC simplified-expenses rates', () => {
+  // GOV.UK, https://www.gov.uk/simpler-income-tax-simplified-expenses/vehicles- (read 17 November 2026), table
+  // "Flat rate per mile for 2026-2027 tax year": cars and goods vehicles first 10,000 miles 55p (45p before
+  // 6 April 2026), after 10,000 miles 25p, motorcycles 24p. Its own worked example is checked first (rule 42y).
+  it("GOV.UK's example: 11,000 business miles in 2026-27 claim £5,750", () => {
+    // "10,000 miles x 55p = £5,500 / 1,000 miles x 25p = £250 / Total you can claim = £5,750"
+    const bs = [B('b1', 'Plumbing')];
+    const a = T('b1', 10000, '2026-05-01');
+    const b = T('b1', 1000, '2026-09-01');
+    const m = tripClaims([a, b], bs);
+    expect(sum(m, [a, b])).toBe(575000);
+  });
   it('45p a mile in 2025-26 and 55p from 2026-27, split exactly at 6 April 2026', () => {
     expect(claimFor(100, 'car', 2025)).toBe(450);
     expect(claimFor(100, 'car', 2026)).toBe(550);
