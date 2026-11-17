@@ -12,15 +12,17 @@ const listeners = new Set<() => void>();
 
 /** Looks at the clock again; tells the screens only when the date has really changed. */
 export function recheckDay() {
-  const now = today();
+  // One reading of the clock for the date and the next timer (rule 43t): midnight between two readings would keep
+  // yesterday's date and set the timer for the midnight after next.
+  const n = new Date();
+  const now = today(n);
   if (now !== day) { day = now; listeners.forEach(l => l()); }
-  schedule();
+  schedule(n);
 }
 
-function schedule() {
+function schedule(n = new Date()) {
   if (timer) clearTimeout(timer);
   if (!listeners.size) { timer = undefined; return; }
-  const n = new Date();
   const midnight = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1); // local time, one second past
   timer = setTimeout(recheckDay, Math.max(1000, midnight.getTime() - n.getTime()));
 }

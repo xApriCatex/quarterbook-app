@@ -1,11 +1,12 @@
 // Browser preview versions: files download.
-export async function shareText(text: string, name: string, mimeType: string) {
+export async function shareText(text: string, name: string, mimeType: string): Promise<boolean> {
   const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }
 
 export function clearFiles() { /* the browser keeps no copies */ }

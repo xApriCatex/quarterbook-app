@@ -34,9 +34,11 @@ export default function Export() {
   const yr = taxYearRange(year);
 
   const share = async (text: string, name: string, pack = false) => {
-    try { await shareText(text, name, 'text/csv'); } catch (e) { notify("Couldn't create the file", (e as Error).message); return; }
-    // Apple's rating prompt after the 1st and 3rd quarter pack (src/lib/rate.ts).
-    if (pack) void afterPackShared(getData().settings.packsShared, n => { try { setSetting('packsShared', n); return true; } catch { return false; } });
+    let shared: boolean;
+    try { shared = await shareText(text, name, 'text/csv'); } catch (e) { notify("Couldn't create the file", (e as Error).message); return; }
+    // Apple's rating prompt after the 1st and 3rd quarter pack (src/lib/rate.ts), counted only when the share sheet says
+    // the pack went somewhere: a cancelled sheet counts nothing (rule 43r).
+    if (pack && shared) void afterPackShared(getData().settings.packsShared, n => { try { setSetting('packsShared', n); return true; } catch { return false; } });
   };
 
   const yearEnd = async (bs: Parameters<typeof shareYearEnd>[0]) => {

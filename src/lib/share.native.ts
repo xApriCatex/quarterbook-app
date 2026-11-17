@@ -1,7 +1,7 @@
 // Getting files out of (and back into) the phone: the share sheet for the spreadsheets and backup; the file picker to restore.
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import { Share } from 'react-native';
 
 // Rule 42w: files and folders Delete everything could not remove (the system still had them open), and a cache that could
 // not be listed, are tried again on the next share and at the next launch (a note on disk says a clean-up is owed), so
@@ -41,7 +41,8 @@ export function finishCleanup() {
   retry();
 }
 
-export async function shareText(text: string, name: string, mimeType: string) {
+/** True only when the share sheet says the file went somewhere; a cancelled sheet is false (rule 43r). */
+export async function shareText(text: string, name: string, _mimeType: string): Promise<boolean> {
   retry();
   const f = new File(Paths.cache, name);
   if (f.exists) f.delete();
@@ -50,7 +51,8 @@ export async function shareText(text: string, name: string, mimeType: string) {
   noteOwed();
   f.create();
   await f.write(text);
-  await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
+  const r = await Share.share({ url: f.uri, title: name }, { subject: name });
+  return r.action === Share.sharedAction;
 }
 
 /** Removes the copies of exports, backups and picked files left in the app's cache, so Delete everything leaves nothing. */

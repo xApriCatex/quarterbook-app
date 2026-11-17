@@ -12,9 +12,11 @@ const mockFlaky = new Map<string, number>(); // files whose next N deletes fail 
 const mockDirs = new Set<string>(); // folders in the cache (the file picker's copies)
 let mockListFails = false;
 const mockNoteAtDelete: boolean[] = []; // for each cache file deleted: was the clean-up already noted on disk?
-const mockShareAsync = jest.fn(async (_uri: string) => {});
+const mockShareAsync = jest.fn(async (_uri: string): Promise<string> => 'sharedAction');
 
-jest.mock('expo-sharing', () => ({ shareAsync: (uri: string) => mockShareAsync(uri) }));
+jest.mock('react-native', () => ({
+  Share: { sharedAction: 'sharedAction', dismissedAction: 'dismissedAction', share: async (c: { url: string }) => ({ action: await mockShareAsync(c.url) }) },
+}));
 jest.mock('expo-document-picker', () => ({}));
 jest.mock('expo-file-system', () => {
   class File {
@@ -144,4 +146,10 @@ describe('42w: a clean-up that could not finish', () => {
     await share.shareText('c,d', 'other.csv', 'text/csv');
     expect(cached()).toEqual(['cache/fresh.csv', 'cache/old pack.csv', 'cache/other.csv']);
   });
+});
+// Rule 43r: the quarter-pack count behind the rating prompt grows only when the file really went somewhere.
+it('says whether the share sheet sent the file: a cancelled sheet is false', async () => {
+  expect(await share.shareText('a,b', 'pack.csv', 'text/csv')).toBe(true);
+  mockShareAsync.mockResolvedValueOnce('dismissedAction');
+  expect(await share.shareText('a,b', 'pack.csv', 'text/csv')).toBe(false);
 });
