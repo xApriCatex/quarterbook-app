@@ -5,6 +5,9 @@ import { AppState } from 'react-native';
 import { checkSettings } from '../model';
 import { afterPackShared } from '../rate';
 
+// In tests react-native's AppState.currentState is a mock function; on a phone it is a word. Stood in by `foreground`.
+let foreground = 'active';
+Object.defineProperty(AppState, 'currentState', { get: () => foreground, configurable: true });
 const mockAsked: number[] = [];
 jest.mock('expo-store-review', () => ({
   isAvailableAsync: async () => true,
@@ -30,11 +33,11 @@ test('asked after the 1st and 3rd pack only', async () => {
 });
 
 test('43l: nothing asked when the person left the app during the pause', async () => {
-  const s = jest.replaceProperty(AppState, 'currentState', 'background');
+  foreground = 'background';
   const done = afterPackShared(0, () => true);
   await jest.advanceTimersByTimeAsync(1200);
   await done;
-  s.restore();
+  foreground = 'active';
   expect(mockAsked).toEqual([]);
 });
 

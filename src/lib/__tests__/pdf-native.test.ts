@@ -5,6 +5,9 @@ import { AppState } from 'react-native';
 import { sharePdf } from '../pdf.native';
 import { clearFiles } from '../share.native';
 
+// In tests react-native's AppState.currentState is a mock function; on a phone it is a word. Stood in by `foreground`.
+let foreground = 'active';
+Object.defineProperty(AppState, 'currentState', { get: () => foreground, configurable: true });
 const mockDisk = new Set<string>();
 const mockShared: string[] = [];
 const mockPrint = { release: (_: void) => {} };
@@ -42,10 +45,10 @@ it('a PDF made with nothing in between is shared under its own name', async () =
 it('43l: the person left the app while the PDF was drawn: no share sheet, and the made file is removed', async () => {
   const done = sharePdf('<p>year</p>', 'quarterbook-2026');
   await tick();
-  const s = jest.replaceProperty(AppState, 'currentState', 'background');
+  foreground = 'background';
   mockPrint.release();
   await done;
-  s.restore();
+  foreground = 'active';
   expect(mockShared).toEqual([]);
   expect([...mockDisk].filter(u => u.endsWith('.pdf'))).toEqual([]);
 });
