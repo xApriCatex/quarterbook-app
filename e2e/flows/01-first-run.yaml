@@ -1,0 +1,38 @@
+# First launch from nothing: the welcome promise, naming the first income source, and an empty Quarter screen.
+# run.sh then checks the app's own database holds that income source and no entries.
+appId: app.quarterbook
+name: First run makes the first income source
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Your tax records, kept in seconds"
+    timeout: 120000
+- assertVisible: "Get started"
+- takeScreenshot: 01-welcome
+- tapOn: "Get started"
+- extendedWaitUntil:
+    visible: "Your first income source"
+    timeout: 15000
+# Nothing typed yet: the button says what is missing and cannot start.
+- assertVisible: "Type a name to start"
+- tapOn: "Name of the income source"
+- inputText: "Plumbing"
+- extendedWaitUntil:
+    visible: "Start with Plumbing"
+    timeout: 10000
+- takeScreenshot: 02-first-source
+# "Done" on the keyboard starts, as a person would; the button can sit under the keyboard on a small phone.
+- pressKey: Enter
+
+# The Quarter screen, empty: the business card shows nothing in, nothing out, no profit.
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 30000
+- assertVisible: "Plumbing"
+- assertVisible: "Money in: £0\\.00"
+- assertVisible: "Money out: £0\\.00"
+- assertVisible: "Profit: £0\\.00"
+- assertVisible: "Nothing yet\\. Add your first sale or cost.*"
+- takeScreenshot: 03-quarter-empty
