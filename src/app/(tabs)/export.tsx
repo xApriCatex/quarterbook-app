@@ -36,7 +36,7 @@ export default function Export() {
   const share = async (text: string, name: string, pack = false) => {
     try { await shareText(text, name, 'text/csv'); } catch (e) { notify("Couldn't create the file", (e as Error).message); return; }
     // Apple's rating prompt after the 1st and 3rd quarter pack (src/lib/rate.ts).
-    if (pack) afterPackShared(getData().settings.packsShared, n => { try { setSetting('packsShared', n); return true; } catch { return false; } });
+    if (pack) void afterPackShared(getData().settings.packsShared, n => { try { setSetting('packsShared', n); return true; } catch { return false; } });
   };
 
   const yearEnd = async (bs: Parameters<typeof shareYearEnd>[0]) => {

@@ -18,6 +18,27 @@ export const receiptUri = (name: string) => new File(folder(), name).uri;
 /** Names copied in for a save that has not finished yet: the sweep never touches them. */
 const holding = new Set<string>();
 
+/**
+ * Rule 43e: a photo is copied or written under a temporary name and moved to its real name only once complete. A phone
+ * that dies part-way leaves a half picture only under the temporary name, which the sweep removes; never under a real
+ * name, where a later restore would take it for the finished photo and keep it.
+ */
+async function land(dir: Directory, name: string, fill: (tmp: File) => Promise<void>) {
+  const tmpName = `.part-${name}`;
+  const tmp = new File(dir, tmpName);
+  holding.add(tmpName);
+  try {
+    if (tmp.exists) tmp.delete();
+    await fill(tmp);
+    await tmp.move(new File(dir, name));
+  } catch (e) {
+    try { if (tmp.exists) tmp.delete(); } catch { /* swept next time */ }
+    throw e;
+  } finally {
+    holding.delete(tmpName);
+  }
+}
+
 /** Opens the camera or the photo library. The picked photo's temporary address, or null if the user cancelled. */
 export async function pickReceipt(from: 'camera' | 'library'): Promise<string | null> {
   if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new Error(CAMERA_REFUSED);
@@ -62,7 +83,7 @@ export async function keepReceipts(uris: string[]): Promise<string[]> {
       const name = `${newId()}.${kind}`;
       holding.add(name);
       names.push(name);
-      await new File(uri).copy(new File(dir, name));
+      await land(dir, name, tmp => new File(uri).copy(tmp));
     }
     return names;
   } catch {
@@ -121,8 +142,7 @@ export async function writeReceipts(photos: Record<string, string>): Promise<voi
       if (f.exists) continue; // the same name is the same photo: names are never reused
       holding.add(name);
       written.push(name);
-      f.create();
-      await f.write(data, { encoding: 'base64' });
+      await land(dir, name, async tmp => { tmp.create(); await tmp.write(data, { encoding: 'base64' }); });
     }
   } catch {
     discardReceipts(written);

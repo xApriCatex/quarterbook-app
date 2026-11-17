@@ -12,6 +12,7 @@ const mockFs = {
   stuck: new Set<string>(),
   listFails: false,
   closed: 0,
+  failWrite: false, // the write stops half-way, as when the phone dies mid-restore
 };
 jest.mock('expo-file-system', () => {
   const join = (a: unknown, b?: string) => {
@@ -29,7 +30,15 @@ jest.mock('expo-file-system', () => {
     }
     delete() { if (mockFs.stuck.has(this.name)) throw new Error('EBUSY'); mockFs.files.delete(this.uri); }
     create() { mockFs.files.set(this.uri, ''); }
-    async write(data: string) { mockFs.files.set(this.uri, data); }
+    async write(data: string) {
+      if (mockFs.failWrite) { mockFs.files.set(this.uri, data.slice(0, 1)); throw new Error('ENOSPC'); }
+      mockFs.files.set(this.uri, data);
+    }
+    async move(to: File) {
+      mockFs.files.set(to.uri, mockFs.files.get(this.uri)!);
+      mockFs.files.delete(this.uri);
+      this.uri = to.uri;
+    }
     async base64() { return mockFs.files.get(this.uri)!; }
     open() {
       // The first bytes of the picture, by what the fake file holds: a JPEG, a PNG, or (anything else) an iPhone HEIC.
@@ -74,7 +83,7 @@ const inFolder = () => [...mockFs.files.keys()].filter(k => k.startsWith('doc:/r
 
 beforeEach(() => {
   mockFs.files.clear(); mockFs.dirs.clear(); mockFs.stuck.clear();
-  Object.assign(mockFs, { failCopyAfter: Infinity, copies: 0, listFails: false, closed: 0 });
+  Object.assign(mockFs, { failCopyAfter: Infinity, copies: 0, listFails: false, closed: 0, failWrite: false });
   mockPicker.options = [];
   mockFs.files.set('cache:/IMG_1.jpg', 'JPEGDATA');
   mockFs.files.set('cache:/IMG_2.png', 'PNGDATA');
@@ -161,6 +170,33 @@ describe('receipt photos on the phone', () => {
     expect(inFolder()).toEqual(['abc123def.jpg']);
     await r.writeReceipts({ 'abc123def.jpg': 'CCC' });
     expect(mockFs.files.get(r.receiptUri('abc123def.jpg'))).toBe('AAA');
+  });
+});
+
+describe('43e: photos land under their real name only when complete', () => {
+  it('a restore cut off part-way leaves no half photo under the real name, so the next restore writes it whole', async () => {
+    const r = phone();
+    mockFs.failWrite = true;
+    mockFs.stuck.add('.part-abc123def.jpg').add('abc123def.jpg'); // no clean-up runs: the phone died
+    await expect(r.writeReceipts({ 'abc123def.jpg': 'AAA' })).rejects.toThrow();
+    expect(inFolder()).toEqual(['.part-abc123def.jpg']);
+    mockFs.failWrite = false;
+    mockFs.stuck.clear();
+    await r.writeReceipts({ 'abc123def.jpg': 'AAA' });
+    expect(inFolder()).toEqual(['abc123def.jpg']);
+    expect(mockFs.files.get('doc:/receipts/abc123def.jpg')).toBe('AAA');
+  });
+  it('a left-over temporary file is swept like any file nothing names', async () => {
+    const r = phone();
+    await r.writeReceipts({ 'abc123def.jpg': 'AAA' });
+    mockFs.files.set('doc:/receipts/.part-old.jpg', 'A');
+    expect(r.sweepReceipts(new Set(['abc123def.jpg']))).toBe(0);
+    expect(inFolder()).toEqual(['abc123def.jpg']);
+  });
+  it('keeping copies to a temporary name first and leaves only the real names', async () => {
+    const r = phone();
+    const names = await r.keepReceipts(['cache:/IMG_1.jpg', 'cache:/IMG_2.png']);
+    expect(inFolder()).toEqual([...names].sort());
   });
 });
 

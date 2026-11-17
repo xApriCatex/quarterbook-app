@@ -49,7 +49,7 @@ export async function shareText(text: string, name: string, mimeType: string) {
   stuck.delete(f.uri);
   noteOwed();
   f.create();
-  f.write(text);
+  await f.write(text);
   await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: 'Save or send' });
 }
 
