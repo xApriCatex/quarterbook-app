@@ -52,28 +52,50 @@ name: Export, and Pro locked without the App Store
 # No App Store here: asking to buy must come back with Pro still off and the screen still working.
 # The button reads "Get Pro for <price>" when the App Store gave a price, plain "Get Pro" when it did not.
 - tapOn: "Get Pro.*"
+# The simulator has no Apple account, so Apple's own "Sign in to Apple Account" box comes up over the app (seen in
+# run 43989375048). Cancel it as a person without the account would; it can come back more than once.
+# The button stays on screen underneath, so wait for Apple's box itself; optional, in case it never comes.
 - extendedWaitUntil:
-    visible: "Get Pro.*"
+    visible:
+      text: "Sign in to Apple Account"
+      optional: true
+    timeout: 20000
+- repeat:
+    while:
+      visible: "Sign in to Apple Account"
+    times: 4
+    commands:
+      - tapOn: "Cancel"
+      - waitForAnimationToEnd:
+          timeout: 5000
+# The app may then say the purchase did not go through (an OK message) or simply return to the Pro screen.
+- extendedWaitUntil:
+    visible: "(Get Pro.*|OK)"
     timeout: 60000
 - assertNotVisible: "Pro is on"
 - takeScreenshot: 10-pro-after-buy
-# The App Store may answer with its own sheet or message; close whatever came up the way a person would.
 - runFlow:
     when:
       visible: "OK"
     commands:
       - tapOn: "OK"
+- extendedWaitUntil:
+    visible: "Get Pro.*"
+    timeout: 30000
 - tapOn: "Restore purchase"
 # Restore asks Apple to sync; a simulator with no Apple account may first ask to sign in. Say Cancel, as a person
 # without the account would: the app must then still answer in words.
 - extendedWaitUntil:
-    visible: "(No purchase found|Couldn't check|Cancel)"
+    visible: "(No purchase found|Couldn't check|Sign in to Apple Account|Cancel)"
     timeout: 60000
-- runFlow:
-    when:
-      visible: "Cancel"
+- repeat:
+    while:
+      visible: "Sign in to Apple Account"
+    times: 4
     commands:
       - tapOn: "Cancel"
+      - waitForAnimationToEnd:
+          timeout: 5000
 - extendedWaitUntil:
     visible: "(No purchase found|Couldn't check)"
     timeout: 60000

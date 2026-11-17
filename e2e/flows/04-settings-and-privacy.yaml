@@ -4,6 +4,16 @@ appId: app.quarterbook
 name: Settings, Pro locks and Privacy
 ---
 - launchApp
+# Apple's "Sign in to Apple Account" box belongs to the phone, not the app, and outlives a restart: if flow 03 left
+# one up, close it first so this flow tests Settings, not the leftover box.
+- repeat:
+    while:
+      visible: "Sign in to Apple Account"
+    times: 4
+    commands:
+      - tapOn: "Cancel"
+      - waitForAnimationToEnd:
+          timeout: 5000
 - extendedWaitUntil:
     visible: "Next HMRC update"
     timeout: 60000
