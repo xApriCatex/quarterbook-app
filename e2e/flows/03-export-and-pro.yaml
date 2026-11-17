@@ -14,11 +14,20 @@ name: Export, and Pro locked without the App Store
     timeout: 15000
 - assertVisible: "Plumbing"
 - assertVisible: "Self-employed work · 2 entries in .*"
+- assertVisible: "Year-end PDF \\(Pro\\)"
+# The whole-year file and the backup sit further down, below the HMRC how-to.
+- scrollUntilVisible:
+    element: "Save a backup"
+    direction: DOWN
+    timeout: 20000
 - assertVisible: "Share all entries for .*"
-- assertVisible: "Save a backup"
 - takeScreenshot: 08-export
 
 # The year-end PDF is part of Pro: a plain message, then the Pro screen.
+- scrollUntilVisible:
+    element: "Year-end PDF \\(Pro\\)"
+    direction: UP
+    timeout: 20000
 - tapOn: "Year-end PDF \\(Pro\\)"
 - extendedWaitUntil:
     visible: "The year-end PDF is part of Quarterbook Pro\\..*"
@@ -27,15 +36,24 @@ name: Export, and Pro locked without the App Store
 - extendedWaitUntil:
     visible: "What Pro adds"
     timeout: 15000
-- assertVisible: "Free, with or without Pro"
-- assertVisible: "Restore purchase"
 - assertNotVisible: "Pro is on"
+# The free list and the buttons sit lower on the screen.
+- scrollUntilVisible:
+    element: "Free, with or without Pro"
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Restore purchase"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Get Pro.*"
 - takeScreenshot: 09-pro
 
 # No App Store here: asking to buy must come back with Pro still off and the screen still working.
-- tapOn: "Get Pro"
+# The button reads "Get Pro for <price>" when the App Store gave a price, plain "Get Pro" when it did not.
+- tapOn: "Get Pro.*"
 - extendedWaitUntil:
-    visible: "Get Pro"
+    visible: "Get Pro.*"
     timeout: 60000
 - assertNotVisible: "Pro is on"
 - takeScreenshot: 10-pro-after-buy
@@ -62,4 +80,4 @@ name: Export, and Pro locked without the App Store
 - takeScreenshot: 11-pro-after-restore
 - tapOn: "OK"
 - assertNotVisible: "Pro is on"
-- assertVisible: "Get Pro"
+- assertVisible: "Get Pro.*"
