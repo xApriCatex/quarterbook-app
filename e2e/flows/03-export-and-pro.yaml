@@ -53,16 +53,16 @@ name: Export, and Pro locked without the App Store
 # The button reads "Get Pro for <price>" when the App Store gave a price, plain "Get Pro" when it did not.
 - tapOn: "Get Pro.*"
 # The simulator has no Apple account, so Apple's own "Sign in to Apple Account" box comes up over the app (seen in
-# run 43989375048). Cancel it as a person without the account would; it can come back more than once.
+# run 43989375048; Apple writes "Apple Account" with a non-breaking space, hence the dot). Cancel it as a person without the account would; it can come back more than once.
 # The button stays on screen underneath, so wait for Apple's box itself; optional, in case it never comes.
 - extendedWaitUntil:
     visible:
-      text: "Sign in to Apple Account"
+      text: "Sign in to Apple.Account"
       optional: true
     timeout: 20000
 - repeat:
     while:
-      visible: "Sign in to Apple Account"
+      visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\.)"
     times: 4
     commands:
       - tapOn: "Cancel"
@@ -86,11 +86,11 @@ name: Export, and Pro locked without the App Store
 # Restore asks Apple to sync; a simulator with no Apple account may first ask to sign in. Say Cancel, as a person
 # without the account would: the app must then still answer in words.
 - extendedWaitUntil:
-    visible: "(No purchase found|Couldn't check|Sign in to Apple Account|Cancel)"
+    visible: "(No purchase found|Couldn't check|Sign in to Apple.Account|Cancel)"
     timeout: 60000
 - repeat:
     while:
-      visible: "Sign in to Apple Account"
+      visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\.)"
     times: 4
     commands:
       - tapOn: "Cancel"
