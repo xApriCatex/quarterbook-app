@@ -23,6 +23,38 @@ name: Export, and Pro locked without the App Store
 - assertVisible: "Share all entries for .*"
 - takeScreenshot: 08-export
 
+# Share the quarter pack for real (Codex review: the flow used to pass without exporting anything). run.sh then reads
+# the file the app wrote and the count of packs shared from the app's own storage, so a button that does nothing fails.
+- scrollUntilVisible:
+    element: "Share quarter pack"
+    direction: UP
+    timeout: 20000
+- tapOn: "Share quarter pack"
+- waitForAnimationToEnd:
+    timeout: 8000
+# Close Apple's share sheet the way a person would; then Apple's rating prompt may follow the first pack.
+- runFlow:
+    when:
+      visible: "Close"
+    commands:
+      - tapOn: "Close"
+- runFlow:
+    when:
+      visible: "(Save to Files|Copy|AirDrop)"
+    commands:
+      - swipe:
+          direction: DOWN
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow:
+    when:
+      visible: "Not Now"
+    commands:
+      - tapOn: "Not Now"
+- extendedWaitUntil:
+    visible: "Share quarter pack"
+    timeout: 20000
+
 # The year-end PDF is part of Pro: a plain message, then the Pro screen.
 - scrollUntilVisible:
     element: "Year-end PDF \\(Pro\\)"
@@ -54,12 +86,11 @@ name: Export, and Pro locked without the App Store
 - tapOn: "Get Pro.*"
 # The simulator has no Apple account, so Apple's own "Sign in to Apple Account" box comes up over the app (seen in
 # run 43989375048; Apple writes "Apple Account" with a non-breaking space, hence the dot). Cancel it as a person without the account would; it can come back more than once.
-# The button stays on screen underneath, so wait for Apple's box itself; optional, in case it never comes.
+# The button stays on screen underneath, so wait for an answer that only a working button can bring: Apple's box, or
+# the app's own words that the store can't be reached. A button that does nothing fails here (Codex review).
 - extendedWaitUntil:
-    visible:
-      text: "Sign in to Apple.Account"
-      optional: true
-    timeout: 20000
+    visible: "(Sign in to Apple.Account|Couldn't reach the App Store.*|This copy of Quarterbook can't reach the App Store.*)"
+    timeout: 30000
 - repeat:
     while:
       visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\\.)"

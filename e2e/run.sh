@@ -100,6 +100,23 @@ for FLOW in "$HERE"/flows/*.yaml; do
     02-*)
       check_rows "holds exactly the two entries the robot typed" "in|25000|Mrs Patel|se.turnover;out|1250|Screwfix|se.costOfGoods;" \
         "select flow, amount, title, category from entry order by flow" || { FAILED=1; break; } ;;
+    03-*)
+      check_rows "still holds the same two entries after $F" "2|23750;"         "select count(*), sum(case flow when 'in' then amount else -amount end) from entry" || FAILED=1
+      # The quarter pack really went out: the share sheet closed (the count of packs shared went up) and the file the
+      # app wrote holds the income source and the two entries' totals (250.00 in, 12.50 out, 237.50 profit).
+      check_rows "counts one quarter pack shared" "1;" "select value from setting where key='packsShared'" || FAILED=1
+      PACK="$(find "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" -name '*quarter-pack*.csv' -type f 2>/dev/null | head -1)"
+      if [ -n "$PACK" ] && grep -q "Plumbing" "$PACK" && grep -q "250\.00" "$PACK" && grep -q "12\.50" "$PACK" && grep -q "237\.50" "$PACK"; then
+        echo "Quarter pack: $(basename "$PACK") holds Plumbing and both entries' totals (ok)"; cp "$PACK" "$OUT"/
+      else
+        echo "FAILED: no quarter pack file holding Plumbing and the totals 250.00, 12.50, 237.50 (found: '${PACK:-none}')."; FAILED=1
+      fi ;;
+    05-*)
+      # Delete everything leaves nothing: no entries, no income source, back to the welcome screen, no exported files.
+      check_rows "holds nothing after Delete everything" "0|0|0;"         "select (select count(*) from entry), (select count(*) from business), (select count(*) from trip)" || FAILED=1
+      LEFT="$(find "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" -name '*.csv' -type f 2>/dev/null)"
+      if [ -n "$LEFT" ]; then echo "FAILED: exported files survived Delete everything: $LEFT"; FAILED=1
+      else echo "Files: no exported file left after Delete everything (ok)"; fi ;;
     *)
       # Looking at Export, Pro, Settings and Privacy changes no record.
       check_rows "still holds the same two entries after $F" "2|23750;" \
