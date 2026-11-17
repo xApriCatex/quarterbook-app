@@ -1,6 +1,7 @@
 // Home: where this quarter stands, when the next HMRC update is due, and the latest entries.
 import { Redirect, router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EntryRow } from '@/components/entry-row';
 import { Notices } from '@/components/notices';
@@ -19,6 +20,10 @@ export default function Quarter() {
   const c = useC();
   const big = useBigText();
   const t = useToday(); // re-checked at midnight and on return to the app
+  // The iPhone's tab bar floats over the bottom of the screen: without this lift it covers the main button, and a
+  // tap on the button's middle opens a tab instead (found by the robot run). 49 is the tab bar's own height.
+  const insets = useSafeAreaInsets();
+  const lift = Platform.OS === 'ios' ? insets.bottom + 49 : 0;
   if (!d.settings.onboarded || d.businesses.length === 0) return <Redirect href="/welcome" />;
 
   const businesses = activeBusinesses(d);
@@ -28,7 +33,7 @@ export default function Quarter() {
   const recent = d.entries.slice(0, 5);
 
   return (
-    <Screen footer={<View style={st.footer}><Button label="Add money in or out" big onPress={() => router.push('/add')} /></View>}>
+    <Screen footer={<View style={[st.footer, lift > 0 && { paddingBottom: 12 + lift }]}><Button label="Add money in or out" big onPress={() => router.push('/add')} /></View>}>
       <View style={[st.top, big && { flexDirection: 'column', alignItems: 'flex-start' }]}>
         <Muted style={{ flexShrink: 1 }}>Tax year {taxYearLabel(year)} · Quarter {q.n}, {fmtRange(q.start, q.end)}</Muted>
         <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Settings" hitSlop={12}>
