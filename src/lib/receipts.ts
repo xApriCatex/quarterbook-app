@@ -86,17 +86,25 @@ export async function readReceipts(names: string[]): Promise<Record<string, stri
   return out;
 }
 
-export async function writeReceipts(photos: Record<string, string>): Promise<void> {
+export async function writeReceipts(photos: Record<string, string>): Promise<Record<string, string>> {
   const written: string[] = [];
+  const renamed: Record<string, string> = {};
   try {
     const s = storage();
     if (!s) throw new Error('no storage');
     for (const [name, data] of Object.entries(photos)) {
-      if (!isReceiptName(name) || s.getItem(KEY + name)) continue;
-      holding.add(name);
-      written.push(name);
-      s.setItem(KEY + name, `data:image/${name.endsWith('.png') ? 'png' : 'jpeg'};base64,${data}`);
+      if (!isReceiptName(name)) continue;
+      const value = `data:image/${name.endsWith('.png') ? 'png' : 'jpeg'};base64,${data}`;
+      const there = s.getItem(KEY + name);
+      if (there === value) continue; // the very same picture is already kept
+      // Rule 43m: a different picture under the same name gets a new name; neither replaces the other.
+      const to = there ? `${newId()}.${name.endsWith('.png') ? 'png' : 'jpg'}` : name;
+      if (to !== name) renamed[name] = to;
+      holding.add(to);
+      written.push(to);
+      s.setItem(KEY + to, value);
     }
+    return renamed;
   } catch {
     discardReceipts(written);
     throw new Error("Couldn't restore the receipt photos: this browser's storage is full. Nothing was changed.");

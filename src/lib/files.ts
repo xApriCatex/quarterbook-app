@@ -27,10 +27,13 @@ export async function backupText(): Promise<{ text: string; missing: number }> {
  * Never asks for Pro: a restored book keeps every source, trip and photo it had.
  */
 export async function applyRestore(r: { data: Data; photos: Photos }): Promise<void> {
-  await writeReceipts(r.photos);
-  const names = Object.keys(r.photos);
+  const renamed = await writeReceipts(r.photos);
+  const names = Object.keys(r.photos).map(n => renamed[n] ?? n);
+  const entries = Object.keys(renamed).length
+    ? r.data.entries.map(e => (e.receipts ? { ...e, receipts: e.receipts.map(n => renamed[n] ?? n) } : e))
+    : r.data.entries;
   try {
-    replaceAllData(r.data);
+    replaceAllData({ ...r.data, entries });
   } finally {
     release(names);
     tidyNow();

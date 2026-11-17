@@ -46,7 +46,7 @@ export function isPhotoData(name: string, data: unknown): boolean {
  * Reads a backup file; throws a plain-English message if it isn't one, or if any record or photo in it is damaged. A restore
  * replaces everything, so a half-readable file is refused whole rather than quietly losing what it couldn't read.
  */
-export function readBackup(text: string, todayDate: string = today()): { data: Data; photos: Photos; skipped: number } {
+export function readBackup(text: string, todayDate: string = today()): { data: Data; photos: Photos } {
   let o: Record<string, unknown>;
   try { o = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(NOT_OURS); }
   if (!o || typeof o !== 'object' || o.format !== FORMAT || !Array.isArray(o.entries) || !Array.isArray(o.businesses)) throw new Error(NOT_OURS);
@@ -57,22 +57,25 @@ export function readBackup(text: string, todayDate: string = today()): { data: D
   // A photos section that isn't a list of photos at all means the file itself is damaged.
   const raw = (o.photos && typeof o.photos === 'object' && !Array.isArray(o.photos) ? o.photos : {}) as Record<string, unknown>;
   const broken = o.photos !== undefined && raw !== o.photos;
-  if (bad || broken) {
+  // Rule 43n: a photo the file names but doesn't hold whole (missing, or not a JPEG/PNG picture) refuses the whole file
+  // with a count, like a damaged record: a backup made by this app never names a photo it doesn't hold.
+  const photos: Photos = {};
+  let lost = 0;
+  if (!broken) {
+    for (const n of receiptNames(checked)) {
+      if (isPhotoData(n, raw[n])) photos[n] = raw[n] as string;
+      else lost++;
+    }
+  }
+  if (bad || broken || lost) {
     const parts = [
       bad ? `${bad} ${bad === 1 ? 'record' : 'records'} in it can't be read` : '',
       broken ? 'its receipt photos are damaged' : '',
+      lost ? `${lost} receipt ${lost === 1 ? "photo in it can't" : "photos in it can't"} be read` : '',
     ].filter(Boolean);
     throw new Error(`That backup is damaged: ${parts.join(' and ')}, so it wasn't restored. Nothing was changed.`);
   }
-  // One photo that is missing or not a JPEG/PNG picture (an iPhone HEIC kept by an early copy of the app, say) does not
-  // stop the restore: its entry comes back without it, and the count is reported so the user knows.
-  const photos: Photos = {};
-  let skipped = 0;
-  for (const n of receiptNames(checked)) {
-    if (isPhotoData(n, raw[n])) photos[n] = raw[n] as string;
-    else skipped++;
-  }
-  const data = skipped ? { ...checked, entries: checked.entries.map(e => keepOnly(e, photos)) } : checked;
+  const data = checked;
   // The same date rule as the Add screen, whose date picker stops at today (rule 41k): a restore can't bring in what entry can't.
   const future = data.entries.filter(e => e.date > todayDate).length + data.trips.filter(t => t.date > todayDate).length;
   if (future) {
@@ -82,7 +85,7 @@ export function readBackup(text: string, todayDate: string = today()): { data: D
     // Restored as it is, there would be nothing to add new entries to and no way back from the Add screen.
     throw new Error("Every income source in that backup is marked as not in use, so it wasn't restored. Nothing was changed.");
   }
-  return { data: { ...data, settings: { ...data.settings, onboarded: true } }, photos, skipped };
+  return { data: { ...data, settings: { ...data.settings, onboarded: true } }, photos };
 }
 
 /** The book alone, for callers that don't need the photos. */

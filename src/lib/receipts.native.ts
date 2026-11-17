@@ -130,22 +130,37 @@ export async function readReceipts(names: string[]): Promise<Record<string, stri
   return out;
 }
 
-/** Writes a restored backup's photos into the receipts folder. Throws (after removing what it wrote) if any cannot be written. */
-export async function writeReceipts(photos: Record<string, string>): Promise<void> {
+/**
+ * Writes a restored backup's photos into the receipts folder. Returns the photos that had to take a new name (old name to
+ * new), so the caller points the restored entries at them. Throws (after removing what it wrote) if any cannot be written.
+ */
+export async function writeReceipts(photos: Record<string, string>): Promise<Record<string, string>> {
   const written: string[] = [];
+  const renamed: Record<string, string> = {};
   try {
     const dir = folder();
     if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
     for (const [name, data] of Object.entries(photos)) {
       if (!isReceiptName(name)) continue;
-      const f = new File(dir, name);
-      if (f.exists) continue; // the same name is the same photo: names are never reused
-      holding.add(name);
-      written.push(name);
-      await land(dir, name, async tmp => { tmp.create(); await tmp.write(data, { encoding: 'base64' }); });
+      let to = name;
+      if (new File(dir, name).exists) {
+        // Rule 43m: a file of the same name is kept only when it holds the very same picture. A different picture (from
+        // another phone's backup, say) is written under a new name, so neither photo replaces the other.
+        if (await sameContents(new File(dir, name), data)) continue;
+        to = `${newId()}.${name.endsWith('.png') ? 'png' : 'jpg'}`;
+        renamed[name] = to;
+      }
+      holding.add(to);
+      written.push(to);
+      await land(dir, to, async tmp => { tmp.create(); await tmp.write(data, { encoding: 'base64' }); });
     }
+    return renamed;
   } catch {
     discardReceipts(written);
     throw new Error("Couldn't restore the receipt photos: there may be no room left on this phone. Nothing was changed.");
   }
+}
+
+async function sameContents(f: File, data: string): Promise<boolean> {
+  try { return (await f.base64()) === data; } catch { return false; } // unreadable: never taken for the same picture
 }

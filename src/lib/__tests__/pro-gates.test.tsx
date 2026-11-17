@@ -322,6 +322,15 @@ describe('persona: a free user restores a backup made with Pro on another phone'
     expect(mem.get('quarterbook.receipt.xyz789abc.png')).toContain(PNG);
   });
 
+  it('43m: a different photo already kept under the same name stays put; the restored entry points at its own copy', async () => {
+    mem.set('quarterbook.receipt.abc123def.jpg', 'data:image/jpeg;base64,/9j/OTHERPHOTO=');
+    await restoreIt();
+    const [first, second] = store.getData().entries.find(e => e.id === 'e1')!.receipts!;
+    expect(first).not.toBe('abc123def.jpg');
+    expect(mem.get(`quarterbook.receipt.${first}`)).toBe(`data:image/jpeg;base64,${JPG}`);
+    expect(second).toBe('xyz789abc.png');
+  });
+
   it('the restored photos survive the tidy-up, and the mileage still counts in both quarter packs', async () => {
     await restoreIt();
     const { tidyNow } = require('../tidy') as typeof import('../tidy');

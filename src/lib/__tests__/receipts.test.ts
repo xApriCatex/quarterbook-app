@@ -164,12 +164,22 @@ describe('receipt photos on the phone', () => {
     const [a] = await r.keepReceipts(['cache:/IMG_1.jpg']);
     expect(await r.readReceipts([a, 'gone00000.jpg'])).toEqual({ [a]: 'JPEGDATA' });
   });
-  it('a restore writes the photos, skips unsafe names, and keeps a photo already there', async () => {
+  it('a restore writes the photos, skips unsafe names, and keeps the very same photo already there', async () => {
     const r = phone();
-    await r.writeReceipts({ 'abc123def.jpg': 'AAA', '../../evil.jpg': 'BBB' });
+    expect(await r.writeReceipts({ 'abc123def.jpg': 'AAA', '../../evil.jpg': 'BBB' })).toEqual({});
     expect(inFolder()).toEqual(['abc123def.jpg']);
-    await r.writeReceipts({ 'abc123def.jpg': 'CCC' });
+    expect(await r.writeReceipts({ 'abc123def.jpg': 'AAA' })).toEqual({});
+    expect(inFolder()).toEqual(['abc123def.jpg']);
+  });
+  it('43m: a different picture under a name already kept gets its own name; neither photo replaces the other', async () => {
+    const r = phone();
+    await r.writeReceipts({ 'abc123def.jpg': 'AAA' });
+    const renamed = await r.writeReceipts({ 'abc123def.jpg': 'CCC' });
+    const to = renamed['abc123def.jpg'];
+    expect(to).toMatch(/^[a-z0-9]+[.]jpg$/);
+    expect(to).not.toBe('abc123def.jpg');
     expect(mockFs.files.get(r.receiptUri('abc123def.jpg'))).toBe('AAA');
+    expect(mockFs.files.get(r.receiptUri(to))).toBe('CCC');
   });
 });
 
@@ -228,6 +238,10 @@ describe('receipt photos in the browser preview (receipts.ts)', () => {
     await r.writeReceipts({ 'abc123def.png': 'CCC', '../x.jpg': 'DDD' });
     expect(r.receiptUri('abc123def.png')).toBe('data:image/png;base64,CCC');
     expect([...mem.keys()].some(k => k.includes('x.jpg'))).toBe(false);
+    expect(await r.writeReceipts({ 'abc123def.png': 'CCC' })).toEqual({});
+    const to = (await r.writeReceipts({ 'abc123def.png': 'EEE' }))['abc123def.png'];
+    expect(r.receiptUri('abc123def.png')).toBe('data:image/png;base64,CCC');
+    expect(r.receiptUri(to)).toBe('data:image/png;base64,EEE');
   });
   it('a storage that refuses: keeping says so and leaves nothing', async () => {
     let r!: typeof import('../receipts.ts');
