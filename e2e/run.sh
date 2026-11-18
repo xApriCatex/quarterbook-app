@@ -86,6 +86,8 @@ block() {
 # The checkers judge hand-made samples first, including ones that must fail (APP-CHECKLIST 43ad): a checker that
 # passes everything would make every later "ok" worthless.
 python3 "$HERE/test_scan_words.py" || { echo "ROBOT RUN FAILED: scan_words.py misjudged its samples"; exit 1; }
+python3 "$HERE/check_same.py" --selftest || { echo "ROBOT RUN FAILED: check_same.py misjudged its samples"; exit 1; }
+python3 "$HERE/scan_log.py" --selftest || { echo "ROBOT RUN FAILED: scan_log.py misjudged its samples"; exit 1; }
 
 # The flows, in order (APP-CHECKLIST 43ag): every one must exist and run, and a flow file not in this list fails
 # the run, so a deleted or added flow can never vanish or slip in silently.
@@ -105,6 +107,8 @@ for F in $FLOWS; do
     04c-*) block off || FAILED=1
       check_rows "takes writes again (no robot block left)" "0;" \
         "select count(*) from sqlite_master where type='trigger' and name='robot_block'" || FAILED=1 ;;
+    # APP-CHECKLIST 43ao: every field of every row of every table, kept just before the Cancels, to compare after.
+    05a-*) python3 "$HERE/check_same.py" dump "$(db)" "$OUT/before-delete-cancel.json" || FAILED=1 ;;
   esac
   maestro --device "$UDID" test "$FLOW" \
     --test-output-dir="$OUT/$F" --debug-output="$OUT/$F/debug" --flatten-debug-output \
@@ -166,8 +170,10 @@ for F in $FLOWS; do
       check_rows "kept the three entries exactly after closing mid-typing" "$ROWS3" "$ROWS_SQL" || FAILED=1
       python3 "$HERE/scan_words.py" "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" "Brackwold" || FAILED=1 ;;
     05a-*)
-      # Delete everything cancelled at both questions: every entry and the income source still there.
+      # Delete everything cancelled at both questions: every entry and the income source still there, and nothing at
+      # all changed, not one field of one row in any table (43ao: a moved or rewritten row keeps the counts).
       check_rows "kept every entry after both Cancels" "$ROWS3" "$ROWS_SQL" || FAILED=1
+      python3 "$HERE/check_same.py" same "$(db)" "$OUT/before-delete-cancel.json" || FAILED=1
       check_rows "kept the income source after both Cancels" "Plumbing|self;" "select name, kind from business" || FAILED=1 ;;
     05-*)
       # Delete everything leaves nothing: no entries, no income source, back to the welcome screen, no exported files.
@@ -187,14 +193,15 @@ for F in $FLOWS; do
   esac
 done
 
-xcrun simctl spawn "$UDID" log show --last 30m --style compact \
-  --predicate "processImagePath CONTAINS \"$NAME\"" > "$OUT/app.log" 2>/dev/null || true
+# APP-CHECKLIST 43ai/43an: the app's own log never holds what the user typed: not whole, not half-typed, not one key
+# at a time (scan_log.py, self-tested above). A log that could not be collected, or is empty, proves nothing: it fails.
+if ! xcrun simctl spawn "$UDID" log show --last 30m --style compact \
+  --predicate "processImagePath CONTAINS \"$NAME\"" > "$OUT/app.log" 2> "$OUT/app-log-errors.txt"; then
+  echo "FAILED: collecting the app's log failed: $(head -c 300 "$OUT/app-log-errors.txt")"; FAILED=1
+fi
 grep -n -i -E "fatal|exception|crash" "$OUT/app.log" | tail -40 || true
-# APP-CHECKLIST 43ai: the app's own log never holds what the user typed. An empty log proves nothing, so it fails.
 if [ ! -s "$OUT/app.log" ]; then echo "FAILED: the app log could not be read"; FAILED=1
-elif grep -q -E "Mrs Patel|Screwfix|Quillfern|Brackwold" "$OUT/app.log"; then
-  echo "FAILED: the app log holds words typed in the run:"; grep -n -E "Mrs Patel|Screwfix|Quillfern|Brackwold" "$OUT/app.log" | head -5; FAILED=1
-else echo "App log: $(wc -l < "$OUT/app.log") lines, none with the words typed in the run (ok)"; fi
+else python3 "$HERE/scan_log.py" "$OUT/app.log" "Mrs Patel" Screwfix Quillfern Brackwold || FAILED=1; fi
 # Crash reports written since this run began (they can land a few seconds late).
 sleep 5
 CRASHES="$(find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$OUT/.started" -iname "*$NAME*" 2>/dev/null)"
