@@ -24,11 +24,13 @@ function fullBook(store: Store) {
   const b = store.saveBusiness({ name: 'Plumbing', kind: 'self' });
   const e = [1, 2, 3].map(i => store.saveEntry({
     businessId: b.id, flow: 'out', amount: 1000 * i, date: `2026-11-0${i}`, category: 'se.repairs', title: `Shop ${i}`,
-    note: `note ${i}`, receipts: [`r${i}a.jpg`, `r${i}b.jpg`],
+    note: `note ${i}`, receipts: [`r${i}aaaaaaa.jpg`, `r${i}bbbbbbb.jpg`],
   }));
-  const t = [1, 2].map(i => store.saveTrip({ businessId: b.id, date: `2026-11-0${i}`, tenths: 100 * i, purpose: `Job ${i}` }));
+  const t = [1, 2].map(i => store.saveTrip({ businessId: b.id, date: `2026-11-0${i}`, tenths: 100 * i, purpose: `Job ${i}`, vehicle: 'car' }));
   return { b, e, t };
 }
+
+const byId = (l: unknown[]) => [...(l as { id: string }[])].sort((a, b) => a.id.localeCompare(b.id));
 
 beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => {}));
 afterEach(() => jest.restoreAllMocks());
@@ -45,13 +47,13 @@ test('one entry deleted: its neighbours keep every field and photo, and only its
     for (const keep of [e[0].id, e[2].id]) {
       expect(book.entries.find(x => x.id === keep)).toEqual(before.entries.find((x: { id: string }) => x.id === keep));
     }
-    expect(book.trips).toEqual(before.trips);
+    expect(byId(book.trips)).toEqual(byId(before.trips)); // storage keeps its own order
     expect(book.businesses).toEqual(before.businesses);
   }
   expect(t).toHaveLength(2);
   // While its Undo is on screen its photos stay; after that only the neighbours' photos are in use.
-  expect([...store.receiptsInUse()!].sort()).toEqual(['r1a.jpg', 'r1b.jpg', 'r2a.jpg', 'r2b.jpg', 'r3a.jpg', 'r3b.jpg']);
-  expect([...store.receiptsInUse(Date.now() + 60_000)!].sort()).toEqual(['r1a.jpg', 'r1b.jpg', 'r3a.jpg', 'r3b.jpg']);
+  expect([...store.receiptsInUse()!].sort()).toEqual(['r1aaaaaaa.jpg', 'r1bbbbbbb.jpg', 'r2aaaaaaa.jpg', 'r2bbbbbbb.jpg', 'r3aaaaaaa.jpg', 'r3bbbbbbb.jpg']);
+  expect([...store.receiptsInUse(Date.now() + 60_000)!].sort()).toEqual(['r1aaaaaaa.jpg', 'r1bbbbbbb.jpg', 'r3aaaaaaa.jpg', 'r3bbbbbbb.jpg']);
 });
 
 test('Delete everything: no entry, trip, income source or photo in use is left, in memory or in storage', () => {
