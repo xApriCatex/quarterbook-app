@@ -67,10 +67,17 @@ check_rows() {
   return 1
 }
 
+# The flows, in order (APP-CHECKLIST 43ag): every one must exist and run, and a flow file not in this list fails
+# the run, so a deleted or added flow can never vanish or slip in silently.
+FLOWS="01-first-run 02-money-in-and-out 03-export-and-pro 04-settings-and-privacy 05-delete-everything"
 FAILED=0
-for FLOW in "$HERE"/flows/*.yaml; do
-  F="$(basename "$FLOW" .yaml)"
+for X in "$HERE"/flows/*.yaml; do
+  case " $FLOWS " in *" $(basename "$X" .yaml) "*) ;; *) echo "FAILED: flow $(basename "$X") is not in the list in run.sh"; FAILED=1 ;; esac
+done
+for F in $FLOWS; do
+  FLOW="$HERE/flows/$F.yaml"
   echo "==== $F ===="
+  if [ ! -f "$FLOW" ]; then echo "FAILED: flow $F.yaml is missing"; FAILED=1; continue; fi
   maestro --device "$UDID" test "$FLOW" \
     --test-output-dir="$OUT/$F" --debug-output="$OUT/$F/debug" --flatten-debug-output \
     --format=JUNIT --output="$OUT/$F.xml"
@@ -79,7 +86,9 @@ for FLOW in "$HERE"/flows/*.yaml; do
     FAILED=1
     echo "FAILED: $F (exit $CODE)."
     xcrun simctl io "$UDID" screenshot "$OUT/$F-at-failure.png" >/dev/null 2>&1 || true
-    PID="$(pgrep -f "$NAME.app/$NAME" | head -1)"
+    python3 "$HERE/failure_report.py" "$OUT/$F" "$UDID" || true
+    # The program sits inside a bundle named after the app id (.../app.quarterbook-123.app/Quarterbook).
+    PID="$(pgrep -f "\.app/$NAME\$" | head -1)"
     if [ -n "$PID" ]; then
       sample "$PID" 3 -file "$OUT/$F-where-the-app-stood.txt" 2>&1 | tail -2 || true
     else
@@ -116,7 +125,30 @@ for FLOW in "$HERE"/flows/*.yaml; do
       check_rows "holds nothing after Delete everything" "0|0|0;"         "select (select count(*) from entry), (select count(*) from business), (select count(*) from trip)" || FAILED=1
       LEFT="$(find "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" -name '*.csv' -type f 2>/dev/null)"
       if [ -n "$LEFT" ]; then echo "FAILED: exported files survived Delete everything: $LEFT"; FAILED=1
-      else echo "Files: no exported file left after Delete everything (ok)"; fi ;;
+      else echo "Files: no exported file left after Delete everything (ok)"; fi
+      # APP-CHECKLIST 43ai: the words the robot typed are nowhere in the app's whole data folder (database leftovers,
+      # write-ahead log, caches, temporary files). A file that cannot be read fails rather than being skipped.
+      python3 - "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" <<'PY' || FAILED=1
+import sys
+from pathlib import Path
+words = [w.encode() for w in ("Mrs Patel", "Screwfix", "Plumbing")]
+words += [w.encode("utf-16-le") for w in ("Mrs Patel", "Screwfix", "Plumbing")]
+bad, n = [], 0
+for p in Path(sys.argv[1]).rglob("*"):
+    if not p.is_file():
+        continue
+    n += 1
+    try:
+        b = p.read_bytes()
+    except OSError as e:
+        bad.append("%s (unreadable: %s)" % (p, e)); continue
+    if any(w in b for w in words):
+        bad.append(str(p))
+if bad:
+    print("FAILED: words typed in the run survive Delete everything in: " + "; ".join(bad[:10])); sys.exit(1)
+print("Data folder: %d files, none holding the words typed in the run (ok)" % n)
+PY
+      ;;
     *)
       # Looking at Export, Pro, Settings and Privacy changes no record.
       check_rows "still holds the same two entries after $F" "2|23750;" \
@@ -127,6 +159,11 @@ done
 xcrun simctl spawn "$UDID" log show --last 30m --style compact \
   --predicate "processImagePath CONTAINS \"$NAME\"" > "$OUT/app.log" 2>/dev/null || true
 grep -n -i -E "fatal|exception|crash" "$OUT/app.log" | tail -40 || true
+# APP-CHECKLIST 43ai: the app's own log never holds what the user typed. An empty log proves nothing, so it fails.
+if [ ! -s "$OUT/app.log" ]; then echo "FAILED: the app log could not be read"; FAILED=1
+elif grep -q -E "Mrs Patel|Screwfix" "$OUT/app.log"; then
+  echo "FAILED: the app log holds words typed in the run:"; grep -n -E "Mrs Patel|Screwfix" "$OUT/app.log" | head -5; FAILED=1
+else echo "App log: $(wc -l < "$OUT/app.log") lines, none with the words typed in the run (ok)"; fi
 # Crash reports written since this run began (they can land a few seconds late).
 sleep 5
 CRASHES="$(find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$OUT/.started" -iname "*$NAME*" 2>/dev/null)"
