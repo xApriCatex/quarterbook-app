@@ -1,5 +1,5 @@
 # Delete everything: both questions, then the app is empty and back at the welcome screen. run.sh then reads the
-# app's own storage: no entries, no income source, no exported file left in its cache. Runs last (after 04).
+# app's own storage: no entries, no income source, no exported file left in its cache. Runs last (after 05a).
 appId: app.quarterbook
 name: Delete everything
 ---
@@ -22,7 +22,7 @@ name: Delete everything
     timeout: 20000
 - tapOn: "Delete everything"
 - extendedWaitUntil:
-    visible: "This removes all 2 entries.*"
+    visible: "This removes all 3 entries.*"
     timeout: 15000
 - tapOn: "Continue"
 - extendedWaitUntil:

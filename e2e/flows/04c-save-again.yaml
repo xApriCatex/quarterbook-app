@@ -1,0 +1,20 @@
+# Room again (APP-CHECKLIST 43ah): run.sh has let the database take writes again, with the app still open in the
+# editor from 04b. The app is brought back without a restart and Save is pressed once more: the sale lands, the
+# quarter's totals move by exactly £77, and run.sh then finds it stored once, next to the two earlier entries.
+appId: app.quarterbook
+name: After a refused save, saving again works
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "New entry"
+    timeout: 30000
+- assertVisible: "Quillfern Bakery"
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Money in: \\+£327\\.00"
+    timeout: 15000
+- assertVisible: "Money out: .£12\\.50"
+- assertVisible: "Profit: £314\\.50"
+- assertVisible: "Quillfern Bakery, .*money in \\+£77\\.00"
+- takeScreenshot: 14b-saved-after-refusal

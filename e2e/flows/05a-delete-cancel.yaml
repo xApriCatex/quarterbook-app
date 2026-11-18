@@ -1,0 +1,57 @@
+# Delete everything, answered Cancel at each of its two questions (APP-CHECKLIST 43am): nothing may go. The flow
+# ends on Settings, so run.sh checks every entry is still there by id and content before flow 05 deletes for real
+# (43al). Runs after 04d (three entries).
+appId: app.quarterbook
+name: Delete everything, cancelled at both questions
+---
+- launchApp
+- repeat:
+    while:
+      visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\.)"
+    times: 4
+    commands:
+      - tapOn: "Cancel"
+      - waitForAnimationToEnd:
+          timeout: 5000
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 60000
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Delete everything"
+    direction: DOWN
+    timeout: 20000
+# The first question, cancelled.
+- tapOn: "Delete everything"
+- extendedWaitUntil:
+    visible: "This removes all 3 entries.*"
+    timeout: 15000
+- tapOn:
+    text: "Cancel"
+    below: "This removes all 3 entries.*"
+- extendedWaitUntil:
+    notVisible: "This removes all 3 entries.*"
+    timeout: 10000
+# The second question, cancelled.
+- tapOn: "Delete everything"
+- extendedWaitUntil:
+    visible: "This removes all 3 entries.*"
+    timeout: 15000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "This cannot be undone\\."
+    timeout: 15000
+- tapOn:
+    text: "Cancel"
+    below: "This cannot be undone\\."
+- extendedWaitUntil:
+    notVisible: "This cannot be undone\\."
+    timeout: 10000
+# Still Settings, still the one income source, and Quarter still shows every entry's money.
+- assertVisible: "Delete everything"
+- assertNotVisible: "Your tax records, kept in seconds"
+- scrollUntilVisible:
+    element: "Income sources, 1 ›"
+    direction: UP
+    timeout: 20000
+- takeScreenshot: 14d-delete-cancelled

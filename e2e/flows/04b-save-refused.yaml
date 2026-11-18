@@ -1,0 +1,46 @@
+# Saving refused by the disk (APP-CHECKLIST 43ah): before this flow run.sh makes the app's database refuse any new
+# entry, as a full phone would. Saving a sale must then say so in words, store nothing, and leave what was typed in
+# the editor. The flow ends there, still in the editor, so run.sh checks the database before anything else is tapped
+# (43al). Runs after 04 (one income source, two entries).
+appId: app.quarterbook
+name: A refused save says so and keeps what was typed
+---
+- launchApp
+- repeat:
+    while:
+      visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\\.)"
+    times: 4
+    commands:
+      - tapOn: "Cancel"
+      - waitForAnimationToEnd:
+          timeout: 5000
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 60000
+- assertVisible: "Profit: £237\\.50"
+- tapOn: "Add money in or out"
+- extendedWaitUntil:
+    visible: "New entry"
+    timeout: 15000
+- tapOn: "Money in"
+- tapOn: "7"
+- tapOn: "7"
+- assertVisible: "Amount £77"
+- tapOn: "Description"
+- inputText: "Quillfern Bakery"
+- pressKey: Enter
+- assertVisible: "Category: Sales and takings"
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Couldn't save.*"
+    timeout: 15000
+- assertVisible: "Couldn't save: there may be no room left on this phone\\. Nothing was changed\\..*"
+- takeScreenshot: 14a-save-refused
+- tapOn: "OK"
+- extendedWaitUntil:
+    notVisible: "Couldn't save: there may be no room.*"
+    timeout: 10000
+# Still in the editor with the sale as typed: nothing was lost on screen either.
+- assertVisible: "New entry"
+- assertVisible: "Amount £77"
+- assertVisible: "Quillfern Bakery"

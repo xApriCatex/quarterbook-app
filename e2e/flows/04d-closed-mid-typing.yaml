@@ -1,0 +1,40 @@
+# Closing the app mid-sentence without pressing Save (APP-CHECKLIST 43ah): Quarterbook keeps an entry only once
+# Save is pressed, so on relaunch nothing half-typed may appear and the three saved entries must be exactly as
+# they were. run.sh checks the database by id and content, and that the half-typed words are nowhere in it.
+appId: app.quarterbook
+name: Closing the app mid-typing keeps the saved records exact
+---
+- launchApp
+- repeat:
+    while:
+      visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\.)"
+    times: 4
+    commands:
+      - tapOn: "Cancel"
+      - waitForAnimationToEnd:
+          timeout: 5000
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 60000
+- tapOn: "Add money in or out"
+- extendedWaitUntil:
+    visible: "New entry"
+    timeout: 15000
+- tapOn: "Money in"
+- tapOn: "4"
+- tapOn: "0"
+- assertVisible: "Amount £40"
+- tapOn: "Description"
+- inputText: "Brackwold half"
+- assertVisible: "Brackwold half"
+# Closed as a person swiping the app away would, keyboard still up and Save never pressed.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Next HMRC update"
+    timeout: 60000
+- assertVisible: "Money in: \\+£327\\.00"
+- assertVisible: "Profit: £314\\.50"
+- assertNotVisible: "Brackwold.*"
+- assertNotVisible: "New entry"
+- takeScreenshot: 14c-after-close-mid-typing
