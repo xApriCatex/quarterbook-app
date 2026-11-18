@@ -67,10 +67,32 @@ check_rows() {
   return 1
 }
 
+# Every entry by id and content, so a record silently replaced, duplicated or changed is caught, not just counted
+# (APP-CHECKLIST 43aj).
+ROWS_SQL="select id, flow, amount, title from entry order by id"
+rows() { local FILE; FILE="$(db)" && [ -n "$FILE" ] && sqlite3 -readonly "$FILE" "$ROWS_SQL" | tr '\n' ';'; }
+# A full phone, made on purpose (APP-CHECKLIST 43ah): "block on" makes the app's database refuse any new entry,
+# "block off" lifts it. Written into the database itself so the real app meets the refusal on its real save.
+block() {
+  local FILE; FILE="$(db)"
+  if [ -z "$FILE" ]; then echo "FAILED: no database to block"; return 1; fi
+  if [ "$1" = on ]; then
+    sqlite3 "$FILE" "create trigger robot_block before insert on entry begin select raise(fail,'the disk is full (robot test)'); end;"
+  else
+    sqlite3 "$FILE" "drop trigger if exists robot_block;"
+  fi
+}
+
+# The checkers judge hand-made samples first, including ones that must fail (APP-CHECKLIST 43ad): a checker that
+# passes everything would make every later "ok" worthless.
+python3 "$HERE/test_scan_words.py" || { echo "ROBOT RUN FAILED: scan_words.py misjudged its samples"; exit 1; }
+
 # The flows, in order (APP-CHECKLIST 43ag): every one must exist and run, and a flow file not in this list fails
 # the run, so a deleted or added flow can never vanish or slip in silently.
-FLOWS="01-first-run 02-money-in-and-out 03-export-and-pro 04-settings-and-privacy 05-delete-everything"
+FLOWS="01-first-run 02-money-in-and-out 03-export-and-pro 03b-pro-locked 04-settings-and-privacy 04b-save-refused 04c-save-again 04d-closed-mid-typing 05a-delete-cancel 05-delete-everything"
 FAILED=0
+ROWS2=""
+ROWS3=""
 for X in "$HERE"/flows/*.yaml; do
   case " $FLOWS " in *" $(basename "$X" .yaml) "*) ;; *) echo "FAILED: flow $(basename "$X") is not in the list in run.sh"; FAILED=1 ;; esac
 done
@@ -78,6 +100,12 @@ for F in $FLOWS; do
   FLOW="$HERE/flows/$F.yaml"
   echo "==== $F ===="
   if [ ! -f "$FLOW" ]; then echo "FAILED: flow $F.yaml is missing"; FAILED=1; continue; fi
+  case "$F" in
+    04b-*) block on || FAILED=1 ;;
+    04c-*) block off || FAILED=1
+      check_rows "takes writes again (no robot block left)" "0;" \
+        "select count(*) from sqlite_master where type='trigger' and name='robot_block'" || FAILED=1 ;;
+  esac
   maestro --device "$UDID" test "$FLOW" \
     --test-output-dir="$OUT/$F" --debug-output="$OUT/$F/debug" --flatten-debug-output \
     --format=JUNIT --output="$OUT/$F.xml"
@@ -108,7 +136,9 @@ for F in $FLOWS; do
       check_rows "holds no entries yet" "0;" "select count(*) from entry" || { FAILED=1; break; } ;;
     02-*)
       check_rows "holds exactly the two entries the robot typed" "in|25000|Mrs Patel|se.turnover;out|1250|Screwfix|se.costOfGoods;" \
-        "select flow, amount, title, category from entry order by flow" || { FAILED=1; break; } ;;
+        "select flow, amount, title, category from entry order by flow" || { FAILED=1; break; }
+      ROWS2="$(rows)"; echo "Entries kept for later flows: $ROWS2"
+      [ -n "$ROWS2" ] || { echo "FAILED: could not read the entries back"; FAILED=1; break; } ;;
     03-*)
       check_rows "still holds the same two entries after $F" "2|23750;"         "select count(*), sum(case flow when 'in' then amount else -amount end) from entry" || FAILED=1
       # The quarter pack really went out: the share sheet closed (the count of packs shared went up) and the file the
@@ -120,6 +150,25 @@ for F in $FLOWS; do
       else
         echo "FAILED: no quarter pack file holding Plumbing and the totals 250.00, 12.50, 237.50 (found: '${PACK:-none}')."; FAILED=1
       fi ;;
+    04b-*)
+      # Refused: the same two entries, same ids, same content, and no trace of the refused sale.
+      check_rows "stored nothing when the save was refused" "$ROWS2" "$ROWS_SQL" || FAILED=1 ;;
+    04c-*)
+      # Saved on the second try: the two old entries untouched and the sale stored once, with its right figures.
+      check_rows "kept the two old entries untouched" "$ROWS2" \
+        "select id, flow, amount, title from entry where title <> 'Quillfern Bakery' order by id" || FAILED=1
+      check_rows "stored the retried sale exactly once" "in|7700|Quillfern Bakery|se.turnover;" \
+        "select flow, amount, title, category from entry where title = 'Quillfern Bakery'" || FAILED=1
+      ROWS3="$(rows)"; echo "Entries kept for later flows: $ROWS3"
+      [ -n "$ROWS3" ] || { echo "FAILED: could not read the entries back"; FAILED=1; } ;;
+    04d-*)
+      # Closed mid-typing: the three saved entries exactly as they were, and the half-typed words nowhere.
+      check_rows "kept the three entries exactly after closing mid-typing" "$ROWS3" "$ROWS_SQL" || FAILED=1
+      python3 "$HERE/scan_words.py" "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" "Brackwold" || FAILED=1 ;;
+    05a-*)
+      # Delete everything cancelled at both questions: every entry and the income source still there.
+      check_rows "kept every entry after both Cancels" "$ROWS3" "$ROWS_SQL" || FAILED=1
+      check_rows "kept the income source after both Cancels" "Plumbing|self;" "select name, kind from business" || FAILED=1 ;;
     05-*)
       # Delete everything leaves nothing: no entries, no income source, back to the welcome screen, no exported files.
       check_rows "holds nothing after Delete everything" "0|0|0;"         "select (select count(*) from entry), (select count(*) from business), (select count(*) from trip)" || FAILED=1
@@ -128,26 +177,8 @@ for F in $FLOWS; do
       else echo "Files: no exported file left after Delete everything (ok)"; fi
       # APP-CHECKLIST 43ai: the words the robot typed are nowhere in the app's whole data folder (database leftovers,
       # write-ahead log, caches, temporary files). A file that cannot be read fails rather than being skipped.
-      python3 - "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" <<'PY' || FAILED=1
-import sys
-from pathlib import Path
-words = [w.encode() for w in ("Mrs Patel", "Screwfix", "Plumbing")]
-words += [w.encode("utf-16-le") for w in ("Mrs Patel", "Screwfix", "Plumbing")]
-bad, n = [], 0
-for p in Path(sys.argv[1]).rglob("*"):
-    if not p.is_file():
-        continue
-    n += 1
-    try:
-        b = p.read_bytes()
-    except OSError as e:
-        bad.append("%s (unreadable: %s)" % (p, e)); continue
-    if any(w in b for w in words):
-        bad.append(str(p))
-if bad:
-    print("FAILED: words typed in the run survive Delete everything in: " + "; ".join(bad[:10])); sys.exit(1)
-print("Data folder: %d files, none holding the words typed in the run (ok)" % n)
-PY
+      python3 "$HERE/scan_words.py" "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" \
+        "Mrs Patel" "Screwfix" "Plumbing" "Quillfern" "Brackwold" || FAILED=1
       ;;
     *)
       # Looking at Export, Pro, Settings and Privacy changes no record.
@@ -161,8 +192,8 @@ xcrun simctl spawn "$UDID" log show --last 30m --style compact \
 grep -n -i -E "fatal|exception|crash" "$OUT/app.log" | tail -40 || true
 # APP-CHECKLIST 43ai: the app's own log never holds what the user typed. An empty log proves nothing, so it fails.
 if [ ! -s "$OUT/app.log" ]; then echo "FAILED: the app log could not be read"; FAILED=1
-elif grep -q -E "Mrs Patel|Screwfix" "$OUT/app.log"; then
-  echo "FAILED: the app log holds words typed in the run:"; grep -n -E "Mrs Patel|Screwfix" "$OUT/app.log" | head -5; FAILED=1
+elif grep -q -E "Mrs Patel|Screwfix|Quillfern|Brackwold" "$OUT/app.log"; then
+  echo "FAILED: the app log holds words typed in the run:"; grep -n -E "Mrs Patel|Screwfix|Quillfern|Brackwold" "$OUT/app.log" | head -5; FAILED=1
 else echo "App log: $(wc -l < "$OUT/app.log") lines, none with the words typed in the run (ok)"; fi
 # Crash reports written since this run began (they can land a few seconds late).
 sleep 5
