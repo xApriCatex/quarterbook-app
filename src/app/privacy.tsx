@@ -12,9 +12,10 @@ export default function Privacy() {
 
       <H2>When anything leaves the phone</H2>
       <Body>Only when you choose to share a file: a quarter pack, a spreadsheet of entries, a year-end PDF or a backup (a backup includes your receipt photos). You pick where it goes in the phone&apos;s share sheet, and what happens to it there is up to you and that app.</Body>
+      <Body>A quarter pack holds the business name and type, the tax year and each category's totals by quarter, with no individual entries. A spreadsheet of entries holds every entry (date, business, money in or out, category, description, amount and note), mileage claims included. A year-end PDF holds the year's totals, mileage totals and every entry (date, description, category, amount and how many receipt photos), without the photos or notes. A backup holds everything: income sources, every entry with its note, every mileage trip with its purpose, settings, and the receipt photos.</Body>
 
       <H2>Buying Pro</H2>
-      <Body>Quarterbook Pro is bought through Apple. Apple handles the payment; Quarterbook only learns whether this Apple account owns Pro, and remembers that in the phone&apos;s keychain so Pro works offline.</Body>
+      <Body>Quarterbook Pro is bought through Apple. Apple handles the payment; Quarterbook only learns whether this Apple account owns Pro, and remembers that in the phone&apos;s keychain so Pro works offline. To know that, it asks Apple&apos;s App Store whether this Apple account owns Pro when the app opens and each time you come back to it, and asks for the price to show; nothing from your records goes with those requests. Quarterbook makes no other network requests of its own.</Body>
 
       <H2>Permissions</H2>
       <Body>Quarterbook asks for the camera only when you take a photo of a receipt, and uses Face ID only if you turn on the app lock (the face data stays with iOS; Quarterbook only learns yes or no). Choosing a photo from your library uses the phone&apos;s own picker, which shows Quarterbook only the photo you choose. Restoring a backup uses the phone&apos;s own file picker, which shows only the file you choose.</Body>
@@ -22,7 +23,7 @@ export default function Privacy() {
       <H2>Deleting your data</H2>
       <Body>Settings, then Delete everything, removes your records, receipt photos and the app's own copies of any exports from this phone, and turns the app lock off. Deleting the app does the same, except that two small notes in the phone&apos;s keychain (whether this phone has Pro, and whether the app lock is on) can stay until the phone is reset. Files you already shared or saved elsewhere, and your phone's own backups, are not touched.</Body>
 
-      <Muted>Last updated 16 November 2026.</Muted>
+      <Muted>Last updated 23 November 2026.</Muted>
     </Screen>
   );
 }
