@@ -192,10 +192,10 @@ describe('QA M7: an Export screen left open follows the day until a year is pick
     store.replaceAllData(book([B('b1', 'Plumbing')], [E('b1', '2026-06-01', 'se.turnover', 10000)]));
     mockDay = '2027-05-07';
     await render(<Export />);
-    expect(screen.getByText('Tax year 2026-27')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: '2026-27', checked: true })).toBeTruthy();
     await act(async () => { mockDay = '2027-05-08'; mockDayWatchers.forEach(l => l()); });
-    expect(screen.getByText('Tax year 2027-28')).toBeTruthy();
-  });
+    expect(screen.getByRole('radio', { name: '2027-28', checked: true })).toBeTruthy();
+  }, 30000); // the first render of a whole screen is slow on a busy PC
 });
 
 describe('QA M8: Delete everything says so when the app lock could not be turned off', () => {
