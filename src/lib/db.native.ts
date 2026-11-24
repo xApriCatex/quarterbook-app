@@ -1,7 +1,7 @@
 // Phone storage: SQLite on the device. Nothing leaves the phone.
 import * as SQLite from 'expo-sqlite';
 
-import { type Business, checkData, type Data, type Entry, type Trip } from './model';
+import { type Business, checkData, type Data, type Entry, isReceiptName, type Trip } from './model';
 import { fromRow, TABLES, type TableName, toRow } from './tables';
 
 // Opened on the first read, not when this file loads: an open or upgrade that fails then reaches the store's guarded read,
@@ -83,7 +83,9 @@ export function storedReceipts(): Set<string> | null {
     if (r.receipts === null || r.receipts === undefined || r.receipts === '') continue;
     let list: unknown;
     try { list = JSON.parse(String(r.receipts)); } catch { return null; }
-    if (!Array.isArray(list) || !list.every(n => typeof n === 'string')) return null;
+    // QA re-read R2: a name that isn't a well-formed receipt name means the row is damaged and nobody can say which photo
+    // it owned, so no photo is deleted at all.
+    if (!Array.isArray(list) || !list.every(isReceiptName)) return null;
     list.forEach(n => names.add(n));
   }
   return names;

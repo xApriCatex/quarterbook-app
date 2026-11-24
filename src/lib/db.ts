@@ -1,5 +1,5 @@
 // Browser preview storage (for design review on the PC). The phone uses db.native.ts (SQLite) instead.
-import { checkData, type Data, DEFAULT_SETTINGS } from './model';
+import { checkData, type Data, DEFAULT_SETTINGS, isReceiptName } from './model';
 import type { TableName } from './tables';
 
 const KEY = 'quarterbook.v1';
@@ -49,8 +49,8 @@ export function storedReceipts(): Set<string> | null {
     for (const e of entries) {
       const list = (e as { receipts?: unknown } | null)?.receipts;
       if (list === undefined || list === null) continue;
-      if (!Array.isArray(list)) return null;
-      list.forEach(n => { if (typeof n === 'string') names.add(n); });
+      if (!Array.isArray(list) || !list.every(isReceiptName)) return null; // QA re-read R2: a damaged name stops the sweep
+      list.forEach(n => names.add(n));
     }
   }
   return names;

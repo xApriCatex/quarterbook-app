@@ -10,7 +10,10 @@ export const TIDY_DELAY = 16000;
 /** One sweep now. Skipped (returns -1) while the saved records could not be read: that is not "no photos in use". */
 export function tidyNow(): number {
   const keep = receiptsInUse();
-  if (!keep) return -1;
+  if (!keep) {
+    console.warn('receipt tidy-up skipped: the saved records could not be read, so no photo is deleted');
+    return -1;
+  }
   return sweepReceipts(keep);
 }
 

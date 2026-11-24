@@ -186,9 +186,9 @@ describe('QA H6: a save re-checks the day, so a phone clock moved back can\'t ma
 describe('QA M5: a long mileage history is worked out quickly', () => {
   it('20,000 trips in one trade, vehicle and tax year', () => {
     const trips = Array.from({ length: 20000 }, (_, i) => T(`t${i}`, 'b1', 100, '2026-06-01'));
-    const start = performance.now();
+    const start = Date.now(); // the real clock: performance.now is the tap guard's fake one in these tests
     const claims = tripClaims(trips, [B('b1', 'Plumbing')]);
-    const ms = performance.now() - start;
+    const ms = Date.now() - start;
     expect(claims.size).toBe(20000);
     expect(ms).toBeLessThan(800); // 2,285 ms before the fix
   });

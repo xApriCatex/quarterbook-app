@@ -225,4 +225,11 @@ describe('QA C1: a partly readable book never loses the photos of the rows it co
     seedRows(entryRow('e2', 500, '{not a list'));
     expect(launch().receiptsInUse()).toBeNull();
   });
+
+  it('QA re-read R2: a damaged name inside a readable photo list also stops the sweep', () => {
+    for (const list of ['[""]', '["kept12345.jpg",""]', '["Kept 12345.JPG"]', '["../x/kept12345.jpg"]', '[7]']) {
+      seedRows(entryRow('e2', 500, list));
+      expect(launch().receiptsInUse()).toBeNull();
+    }
+  });
 });

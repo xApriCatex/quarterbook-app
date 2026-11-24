@@ -189,6 +189,24 @@ describe('backup version 2', () => {
     }
     expect(readBackup(JSON.stringify(o), TODAY).data.trips).toHaveLength(1);
   });
+  it('QA re-read R10: a book with a lease premium is written as version 3, which this app reads and an older one calls newer', () => {
+    const bs = [B('p1', 'Flat 2', 'property')];
+    const d = book({ businesses: bs, entries: [E('e1', { businessId: 'p1', flow: 'in', category: 'pr.leasePremium' })] });
+    const text = toBackup(d);
+    const o = JSON.parse(text);
+    expect(o.version).toBe(3);
+    expect(Array.isArray(o.trips)).toBe(true);
+    expect(readBackup(text, TODAY).data.entries[0].category).toBe('pr.leasePremium');
+    expect(JSON.parse(toBackup(book())).version).toBe(1); // nothing new in the book: still readable by the oldest copy
+    expect(() => readBackup(JSON.stringify({ ...o, version: 4 }), TODAY)).toThrow(/newer/);
+  });
+  it('QA re-read R10: a file with no settings section is refused as damaged, never restored with default settings', () => {
+    for (const o of [JSON.parse(toBackup(book())), JSON.parse(toBackup(book({ trips: [T('b1', 5)] })))]) {
+      for (const settings of [undefined, null, [], 'x']) {
+        expect(() => readBackup(JSON.stringify({ ...o, settings }), TODAY)).toThrow('its settings are missing');
+      }
+    }
+  });
   it('a version 1 file (made before Pro) restores with an empty mileage log', () => {
     expect(readBackup(toBackup(book()), TODAY).data.trips).toEqual([]);
   });
