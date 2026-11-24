@@ -138,7 +138,7 @@ export type EntryInput = Omit<Entry, 'id' | 'createdAt' | 'updatedAt'>;
  * QA H6: the date is checked against today at the moment of saving, not only by the date picker when it was chosen: a phone
  * whose clock went back since would otherwise save a record dated after today, which its own backup then refuses to restore.
  */
-export const futureDate = (date: string) => `That date (${fmtDate(date)}) is after today (${fmtDate(today())}), so it wasn't saved. Choose the date again, or check this phone's date and time. Nothing was changed.`;
+export const futureDate = (date: string, day = today()) => `That date (${fmtDate(date)}) is after today (${fmtDate(day)}), so it wasn't saved. Choose the date again, or check this phone's date and time. Nothing was changed.`;
 
 export const BAD_ENTRY = "This entry can't be saved: the date must be between 1900 and 2999 and the amount up to £9,999,999.99, with a category for this income source. Nothing was changed.";
 
@@ -152,7 +152,10 @@ export function saveEntry(input: EntryInput, id?: string): Entry {
   // Rule 41x/41y: the same limits the app uses when it opens its records. An entry it could not read back (a date
   // before 1900, an amount over the most the pad types) would vanish on the next launch and block every backup.
   if (!isEntry(e, new Map(data.businesses.map(b => [b.id, b.kind])))) throw new Error(BAD_ENTRY);
-  if (e.date > today()) throw new Error(futureDate(e.date));
+  // QA re-read R8: today is read once, so the message never names a different day from the check; and an edit that keeps the
+  // entry's own date is not refused (a record saved in a time zone a day ahead stays editable).
+  const day = today();
+  if (e.date > day && e.date !== existing?.date) throw new Error(futureDate(e.date, day));
   store(() => db.put('entry', e));
   commit({ entries: [...data.entries.filter(x => x.id !== e.id), e].sort(byNewest) });
   // Only a convenience (which source the next entry starts on): the entry itself is already safe.
@@ -160,9 +163,17 @@ export function saveEntry(input: EntryInput, id?: string): Entry {
   return e;
 }
 
-export function removeEntry(id: string) {
+/** QA re-read R7: what a delete says when the record changed between the confirm box and the delete (a restore, say). */
+export const CHANGED_SINCE = "That record changed since you asked to delete it (a restore or another edit), so it wasn't deleted. Have a look at it and try again if you still want it gone.";
+
+/**
+ * `confirmed` is the `updatedAt` of the record the person agreed to delete: if the record is no longer that one (replaced by
+ * a restore with the same id, or edited), nothing is deleted and CHANGED_SINCE is thrown.
+ */
+export function removeEntry(id: string, confirmed?: number) {
   const entry = data.entries.find(x => x.id === id);
   if (!entry) return;
+  if (confirmed !== undefined && entry.updatedAt !== confirmed) throw new Error(CHANGED_SINCE);
   store(() => db.del('entry', id));
   setNotice({ deleted: { entry, at: Date.now() }, flash: null });
   commit({ entries: data.entries.filter(x => x.id !== id) });
@@ -215,14 +226,17 @@ export function saveTrip(input: TripInput, id?: string): Trip {
   const t: Trip = existing ? { ...existing, ...input, updatedAt: now } : { ...input, id: newId(), createdAt: now, updatedAt: now };
   t.purpose = t.purpose.trim();
   if (!isTrip(t, new Map(data.businesses.map(b => [b.id, b.kind])))) throw new Error(BAD_TRIP);
-  if (t.date > today()) throw new Error(futureDate(t.date));
+  const day = today(); // QA re-read R8, as for entries
+  if (t.date > day && t.date !== existing?.date) throw new Error(futureDate(t.date, day));
   store(() => db.put('trip', t));
   commit({ trips: [...data.trips.filter(x => x.id !== t.id), t].sort(byTripNewest) });
   return t;
 }
 
-export function removeTrip(id: string) {
-  if (!data.trips.some(t => t.id === id)) return;
+export function removeTrip(id: string, confirmed?: number) {
+  const trip = data.trips.find(t => t.id === id);
+  if (!trip) return;
+  if (confirmed !== undefined && trip.updatedAt !== confirmed) throw new Error(CHANGED_SINCE); // QA re-read R7
   store(() => db.del('trip', id));
   commit({ trips: data.trips.filter(t => t.id !== id) });
 }
@@ -234,9 +248,15 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 }
 
 // ---- the whole book ----
+// QA re-read R7: counts every replacement of the whole book (a restore, Delete everything). Work that takes a while before it
+// replaces the book (a restore writing its photos) checks it was not overtaken by another replacement meanwhile.
+let books = 0;
+export const bookCount = () => books;
+
 /** Replaces the whole book. If storage refuses, it throws and nothing (records or settings) has changed. */
 export function replaceAllData(next: Data) {
   store(() => db.replaceAll(next));
+  books++;
   setNotice({ deleted: null, flash: null }); // an Undo from before would bring back an entry from the old book
   commit(sorted(next));
 }
@@ -245,6 +265,7 @@ export function replaceAllData(next: Data) {
 export function deleteEverything() {
   const next = blank();
   store(() => db.wipe(next));
+  books++;
   setNotice({ deleted: null, flash: null, problem: 0 });
   commit(next);
 }

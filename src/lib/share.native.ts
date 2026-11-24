@@ -43,17 +43,28 @@ export function finishCleanup() {
 
 // QA H2: one share at a time. Two exports whose names come out the same ("North West", "North-West") would otherwise
 // write the same cache file while the first is still on its way to the share sheet, and the first recipient would get the
-// second file's figures. Each share waits for the one before it to finish (sent or cancelled) before touching any file.
+// second file's figures. Each share (spreadsheets, backups and the year-end PDF alike) waits for the one before it to
+// finish (sent or cancelled) before touching any file.
 let queue: Promise<unknown> = Promise.resolve();
 
-/** True only when the share sheet says the file went somewhere; a cancelled sheet is false (rule 43r). */
-export function shareText(text: string, name: string, mimeType: string): Promise<boolean> {
-  const run = queue.then(() => shareNow(text, name, mimeType));
+/** Runs `job` after every share queued before it has finished. */
+export function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const run = queue.then(job);
   queue = run.catch(() => undefined); // a failed share does not hold up the next
   return run;
 }
 
-async function shareNow(text: string, name: string, _mimeType: string): Promise<boolean> {
+/**
+ * True only when the share sheet says the file went somewhere; a cancelled sheet is false (rule 43r). QA re-read R5: the
+ * figures were worked out when the export was tapped, so a Delete everything while it waited in the queue (or while the
+ * file was written) means they belong to the deleted book: nothing is written or shared, and the answer is false.
+ */
+export function shareText(text: string, name: string, mimeType: string): Promise<boolean> {
+  const mine = wipes;
+  return inTurn(() => (mine === wipes ? shareNow(text, name, mimeType, mine) : Promise.resolve(false)));
+}
+
+async function shareNow(text: string, name: string, _mimeType: string, mine: number): Promise<boolean> {
   retry();
   const f = new File(Paths.cache, name);
   if (f.exists) f.delete();
@@ -62,6 +73,7 @@ async function shareNow(text: string, name: string, _mimeType: string): Promise<
   noteOwed();
   f.create();
   await f.write(text);
+  if (mine !== wipes) { remove(f); noteOwed(); return false; } // wiped while the file was being written
   const r = await Share.share({ url: f.uri, title: name }, { subject: name });
   return r.action === Share.sharedAction;
 }

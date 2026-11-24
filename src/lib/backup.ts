@@ -6,7 +6,7 @@
 // calling the file damaged.
 import { checkData, type Data, type Entry, withoutReceipts } from './model';
 import { isPhotoData } from './photocheck';
-import { fmtDate, today } from './taxyear';
+import { addDays, fmtDate, today } from './taxyear';
 
 const FORMAT = 'quarterbook-backup';
 const VERSION = 3;
@@ -91,7 +91,10 @@ export function readBackup(text: string, todayDate: string = today()): { data: D
   }
   const data = checked;
   // The same date rule as the Add screen, whose date picker stops at today (rule 41k): a restore can't bring in what entry can't.
-  const future = data.entries.filter(e => e.date > todayDate).length + data.trips.filter(t => t.date > todayDate).length;
+  // QA re-read R8: with one day's leeway, because the phone that made the backup may sit in a time zone already a day ahead
+  // (an entry saved on 24 November in London is "tomorrow" in Los Angeles at the same moment).
+  const latest = addDays(todayDate, 1);
+  const future = data.entries.filter(e => e.date > latest).length + data.trips.filter(t => t.date > latest).length;
   if (future) {
     throw new Error(`That backup has ${future} ${future === 1 ? 'entry' : 'entries'} dated after today (${fmtDate(todayDate)}), which Quarterbook doesn't allow, so it wasn't restored. Check the date on this phone. Nothing was changed.`);
   }

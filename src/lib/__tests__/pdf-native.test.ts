@@ -16,7 +16,8 @@ jest.mock('expo-print', () => ({
     mockPrint.release = () => { mockDisk.add('cache/Print-1.pdf'); resolve({ uri: 'cache/Print-1.pdf' }); };
   }),
 }));
-jest.mock('expo-sharing', () => ({ shareAsync: async (uri: string) => { mockShared.push(uri); } }));
+const mockSheet = { open: Promise.resolve() }; // a share sheet held open until the test closes it
+jest.mock('expo-sharing', () => ({ shareAsync: async (uri: string) => { mockShared.push(uri); await mockSheet.open; } }));
 jest.mock('expo-document-picker', () => ({}));
 jest.mock('expo-file-system', () => {
   class File {
@@ -70,4 +71,25 @@ it('Delete everything while the PDF is being drawn: it is never shared, and the 
   await done;
   expect(mockShared).toEqual([]);
   expect([...mockDisk].filter(u => u.endsWith('.pdf'))).toEqual([]);
+});
+it('QA re-read R5: a second PDF of the same name waits until the first sheet is closed before touching the file', async () => {
+  let close!: () => void;
+  mockSheet.open = new Promise<void>(r => { close = r; });
+  const first = sharePdf('<p>one</p>', 'quarterbook-2026');
+  await tick();
+  mockPrint.release();
+  await tick();
+  expect(mockShared).toEqual(['cache/quarterbook-2026.pdf']);
+  const second = sharePdf('<p>two</p>', 'quarterbook-2026');
+  await tick();
+  mockPrint.release();
+  await tick();
+  await tick();
+  expect(mockShared).toHaveLength(1); // the first PDF is still on its way: the second has not replaced its file
+  expect(mockDisk.has('cache/quarterbook-2026.pdf')).toBe(true);
+  close();
+  mockSheet.open = Promise.resolve();
+  await first;
+  await second;
+  expect(mockShared).toEqual(['cache/quarterbook-2026.pdf', 'cache/quarterbook-2026.pdf']);
 });

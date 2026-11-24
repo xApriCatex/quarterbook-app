@@ -182,3 +182,33 @@ it('a share that fails does not hold up the next one', async () => {
   await expect(share.shareText('a', 'x.csv', 'text/csv')).rejects.toThrow('sheet failed');
   expect(await share.shareText('b', 'x.csv', 'text/csv')).toBe(true);
 });
+
+// QA re-read R5: the first sheet is held open, a second export waits behind it, then Delete everything is tapped. Closing
+// the first sheet must not write and share the deleted book's figures.
+it("an export waiting in the queue when Delete everything is tapped is never written or shared", async () => {
+  let close!: (a: string) => void;
+  mockShareAsync.mockImplementationOnce(() => new Promise<string>(r => { close = r; }));
+  const first = share.shareText('before,111', 'pack.csv', 'text/csv');
+  const second = share.shareText('before,222', 'other.csv', 'text/csv');
+  await new Promise(r => setTimeout(r, 0));
+  share.clearFiles();
+  close('dismissedAction');
+  expect(await first).toBe(false);
+  expect(await second).toBe(false);
+  expect(mockSent).toEqual(['before,111']);
+  expect(cached()).toEqual([]);
+  expect(await share.shareText('after,333', 'pack.csv', 'text/csv')).toBe(true); // a new export after the wipe still works
+});
+
+it('a year-end PDF and a spreadsheet wait their turn in the one share queue', async () => {
+  let close!: (a: string) => void;
+  mockShareAsync.mockImplementationOnce(() => new Promise<string>(r => { close = r; }));
+  const order: string[] = [];
+  const first = share.shareText('a,b', 'pack.csv', 'text/csv').then(() => order.push('csv'));
+  const pdf = share.inTurn(async () => { order.push('pdf'); });
+  await new Promise(r => setTimeout(r, 0));
+  expect(order).toEqual([]);
+  close('sharedAction');
+  await Promise.all([first, pdf]);
+  expect(order).toEqual(['csv', 'pdf']);
+});

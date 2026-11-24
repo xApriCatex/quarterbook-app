@@ -66,6 +66,8 @@ function Add() {
   // QA H7: the screen was left (Cancel, or swiped away) while a save was copying photos: that save is dropped, not finished.
   const left = useRef(false);
   useEffect(() => { left.current = false; return () => { left.current = true; }; }, []);
+  // QA re-read R9: the screen always really leaves, even when it was opened directly with nothing behind it to go back to.
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const [viewing, setViewing] = useState<{ uri: string; number: number } | null>(null);
   const { pro } = usePro();
   const photoCount = kept.length + picked.length;
@@ -105,7 +107,10 @@ function Add() {
     setSaving(true);
     let names: string[] = [];
     try {
-      try { names = await keepReceipts(picked); } catch (err) { notify("Couldn't save", (err as Error).message); return; }
+      try { names = await keepReceipts(picked); } catch (err) {
+        if (!left.current) notify("Couldn't save", (err as Error).message); // no alert over the screen the person went back to
+        return;
+      }
       if (left.current) { discardReceipts(names); return; }
       let e: Entry | undefined;
       const receipts = [...kept, ...names];
@@ -114,7 +119,7 @@ function Add() {
         return;
       }
       setFlash(`${editing ? 'Changed' : 'Saved'} ${fmtSigned(e.amount, e.flow)} · ${category(e.category)?.name ?? ''}`);
-      router.back();
+      leave();
     } finally {
       release(names);
       setSaving(false);
@@ -132,7 +137,7 @@ function Add() {
   const del = async () => {
     if (!editing) return;
     if (await confirm('Delete this entry?', `${fmtSigned(editing.amount, editing.flow)} on ${fmtWeekday(editing.date)}. You can undo straight after.`, 'Delete')) {
-      if (attempt(() => removeEntry(editing.id), "Couldn't delete")) router.back();
+      if (attempt(() => removeEntry(editing.id, editing.updatedAt), "Couldn't delete")) leave();
     }
   };
 
@@ -142,7 +147,7 @@ function Add() {
         <View style={{ padding: 24, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
           <Text style={st.headTitle} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>Entry not found</Text>
           <Muted>That entry isn&apos;t in Quarterbook. It may have been deleted, or the link is out of date.</Muted>
-          <Button label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+          <Button label="Back" onPress={leave} />
         </View>
       </SafeAreaView>
     );
@@ -184,7 +189,7 @@ function Add() {
   return (
     <SafeAreaView style={st.screen} edges={['top', 'left', 'right', 'bottom']}>
       <View style={st.head}>
-        <Pressable onPress={() => { left.current = true; router.back(); }} accessibilityRole="button" hitSlop={12}><Text style={st.headLink}>Cancel</Text></Pressable>
+        <Pressable onPress={() => { left.current = true; leave(); }} accessibilityRole="button" hitSlop={12}><Text style={st.headLink}>Cancel</Text></Pressable>
         {big ? <View style={{ flex: 1 }} /> : <Text style={st.headTitle} maxFontSizeMultiplier={HEADING_MAX}>{editing ? 'Change entry' : 'New entry'}</Text>}
         {editing ? (
           <Pressable onPress={del} accessibilityRole="button" accessibilityLabel="Delete entry" hitSlop={12}><Text style={[st.headLink, { color: c.danger }]}>Delete</Text></Pressable>

@@ -307,6 +307,81 @@ describe('QA H7: Cancel while a save is copying photos drops that save', () => {
     expect(mockDiscarded).toEqual([['copied.jpg']]);
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
+  it('QA re-read R9: opened with nothing behind it, Cancel goes home; a photo copy failing after Cancel shows no alert', async () => {
+    mockRouter.canGoBack = () => false;
+    const e = E('b1', '2026-10-10', 'se.turnover', 10000);
+    store.replaceAllData(book([B('b1', 'Plumbing')], [e]));
+    mockParams = { id: e.id };
+    let fail!: (e: Error) => void;
+    mockKeep.next = new Promise((_, no) => { fail = no; });
+    try {
+      await render(<Add />);
+      await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Choose a photo' })); });
+      await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Save changes' })); });
+      await fireEvent.press(screen.getByText('Cancel'));
+      expect(mockRouter.back).not.toHaveBeenCalled();
+      expect(mockRouter.replace).toHaveBeenCalledWith('/');
+      await act(async () => { fail(new Error('no room')); await new Promise(r => setTimeout(r, 0)); });
+      expect(alerts).toEqual([]);
+    } finally {
+      mockRouter.canGoBack = () => true;
+    }
+  });
+});
+
+describe('QA re-read R7: a delete or restore never acts on a book that changed meanwhile', () => {
+  it('a trip replaced by a restore (same id) after its delete was confirmed is not deleted', () => {
+    const t = { ...T('t1', 'b1', 50, '2026-06-01'), updatedAt: 5 };
+    store.replaceAllData(book([B('b1', 'Plumbing')], [], [t]));
+    const confirmedAt = t.updatedAt;
+    store.replaceAllData(book([B('b1', 'Plumbing')], [], [{ ...t, tenths: 999, updatedAt: 9 }]));
+    expect(() => store.removeTrip('t1', confirmedAt)).toThrow(store.CHANGED_SINCE);
+    expect(store.getData().trips[0].tenths).toBe(999);
+    store.removeTrip('t1', 9);
+    expect(store.getData().trips).toHaveLength(0);
+  });
+  it('an entry edited after its delete was confirmed is not deleted', () => {
+    const e = E('b1', '2026-10-10', 'se.turnover', 10000);
+    store.replaceAllData(book([B('b1', 'Plumbing')], [e]));
+    expect(() => store.removeEntry(e.id, e.updatedAt - 1)).toThrow(store.CHANGED_SINCE);
+    expect(store.getData().entries).toHaveLength(1);
+  });
+  it('Delete everything while a restore copies its photos: the old restore does not bring the book back', async () => {
+    const files = jest.requireActual('../files') as typeof import('../files');
+    const receipts = require('../receipts') as { writeReceipts: (p: unknown) => Promise<Record<string, string>> };
+    const before = receipts.writeReceipts;
+    let copied!: () => void;
+    receipts.writeReceipts = () => new Promise(r => { copied = () => r({}); });
+    try {
+      const restored = book([B('b9', 'Restored')], [E('b9', '2026-10-10', 'se.turnover', 500)]);
+      const run = files.applyRestore({ data: restored, photos: {} });
+      await new Promise(r => setTimeout(r, 0));
+      store.deleteEverything();
+      copied();
+      await expect(run).rejects.toThrow(files.OVERTAKEN);
+      expect(store.getData().businesses).toEqual([]);
+    } finally {
+      receipts.writeReceipts = before;
+    }
+  });
+});
+
+describe('QA re-read R8: dates near midnight and across time zones', () => {
+  it('an entry dated tomorrow here (saved a time zone ahead) can still be edited when its date is kept', () => {
+    const e = E('b1', addDays(mockDay, 1), 'se.turnover', 10000);
+    store.replaceAllData(book([B('b1', 'Plumbing')], [e]));
+    const { id: _id, createdAt: _c, updatedAt: _u, ...input } = e;
+    expect(() => store.saveEntry({ ...input, title: 'Changed' }, e.id)).not.toThrow();
+    expect(store.getData().entries[0].title).toBe('Changed');
+    expect(() => store.saveEntry({ ...input, date: addDays(mockDay, 2) }, e.id)).toThrow(store.futureDate(addDays(mockDay, 2), mockDay));
+  });
+  it('a backup with a record dated one day ahead (made in a later time zone) restores; two days ahead is refused', () => {
+    const { readBackup, toBackup } = require('../backup') as typeof import('../backup');
+    const one = book([B('b1', 'Plumbing')], [E('b1', addDays(mockDay, 1), 'se.turnover', 100)]);
+    expect(readBackup(toBackup(one), mockDay).data.entries).toHaveLength(1);
+    const two = book([B('b1', 'Plumbing')], [E('b1', addDays(mockDay, 2), 'se.turnover', 100)]);
+    expect(() => readBackup(toBackup(two), mockDay)).toThrow('after today');
+  });
 });
 
 describe('QA M2: the app lock is not switched on if Pro ended while Face ID was up', () => {
