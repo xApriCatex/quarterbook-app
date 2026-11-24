@@ -25,7 +25,7 @@ export const LOCK_SAVE_FAILED = "Couldn't change the app lock just now. Try agai
  */
 export async function lockIsOn(): Promise<boolean> {
   const v = await readSecret(KEY);
-  return v === undefined || v === '1';
+  return v !== null && v !== '0'; // only a clear "never set" or "off" shows the book without asking
 }
 
 /** Turns the lock on (Pro, and the phone must have Face ID or a passcode) or off (always allowed). False if the owner cancelled Face ID. */
@@ -40,6 +40,11 @@ export async function setLock(on: boolean): Promise<boolean> {
     if (!isPro()) throw new Error(NEEDS_PRO.lock);
   }
   if (!(await writeSecret(KEY, on ? '1' : '0'))) throw new Error(LOCK_SAVE_FAILED);
+  // Pro may also have ended while the switch was being saved: then it is put back off (always allowed) and the reason given.
+  if (on && !isPro()) {
+    await writeSecret(KEY, '0');
+    throw new Error(NEEDS_PRO.lock);
+  }
   watchers.forEach(f => f(on));
   return true;
 }

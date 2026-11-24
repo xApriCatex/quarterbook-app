@@ -45,8 +45,9 @@ export function isPro() {
   return state.status === 'owned';
 }
 
-function grant() {
-  changes++;
+/** Pro is on. `byCheck`: the answer of a check (refresh or restore), which is not a new change; Apple reporting a purchase is. */
+function grant(byCheck = false) {
+  if (!byCheck) changes++;
   set({ status: 'owned', busy: false, error: null });
   void remember('1');
 }
@@ -62,6 +63,7 @@ async function remember(v: string) {
 /** Ask to Buy: the request is with the family organiser. Nothing unlocks until Apple reports the purchase itself. */
 function waiting() {
   if (state.status === 'owned') return;
+  changes++; // a newer state than any check already asking: an older "not owned" must not end this wait
   set({ status: 'waiting', busy: false, error: WAITING });
 }
 
@@ -81,7 +83,8 @@ async function owns(): Promise<boolean | null> {
   }
 }
 
-// Bumped by every paid-access change (a purchase reported by Apple, a refund, a store that went missing).
+// Bumped by every paid-access change from outside a check (a purchase reported by Apple, an Ask to Buy wait, a store that
+// went missing). A check's own answer never bumps it, so it never invalidates a newer check still asking (re-read H4).
 let changes = 0;
 // Every check (refresh or restore) gets a number. A check's answer, "owned" or "not owned", counts only if nothing changed
 // since it started and no check started after it has already answered: so a late "not owned" never undoes a newer
@@ -115,7 +118,7 @@ export async function refresh() {
   }
   const yes = await owns();
   if (!current(check, yes)) return;
-  if (yes) return grant();
+  if (yes) return grant(true);
   // Ask to Buy declined (or left to lapse): Apple answered "not owned", so the wait is over and Buy works again.
   if (yes === false && state.status === 'waiting') return set({ status: 'free', error: null });
   if (yes === false && state.status === 'owned') {
@@ -124,9 +127,8 @@ export async function refresh() {
   } else if (state.status === 'checking') set({ status: 'free', error: yes === null && keychainFailed ? CHECK_FAILED : state.error });
 }
 
-/** Apple confirmed this account does not own Pro: lock again and forget the remembered purchase. */
+/** A check confirmed this account does not own Pro: lock again and forget the remembered purchase. */
 function revoke() {
-  changes++;
   set({ status: 'free' });
   void remember('0');
 }
@@ -279,14 +281,16 @@ async function doRestore(): Promise<RestoreResult> {
     // A newer change or check came in meanwhile (a purchase, a refund): report what is true now, never an old answer.
     if (!current(check, yes)) return isPro() ? 'restored' : 'failed';
     if (yes) {
-      grant();
+      grant(true);
       return 'restored';
     }
-    if (yes !== false || !synced) return 'failed';
-    // Only say "none found" when Apple actually answered. That answer also ends an Ask to Buy wait that was declined,
-    // and (QA H5) turns off a Pro this account no longer owns, so the message, the screen and the phone agree.
+    if (yes !== false) return 'failed';
+    // The phone's own list says "not owned" (as a refresh would act on): a Pro this account no longer owns goes off
+    // (QA H5) even when the sync with Apple failed. "None found" is said only when the sync worked too; that answer also
+    // ends an Ask to Buy wait that was declined.
+    if (state.status === 'owned') revoke();
+    if (!synced) return 'failed';
     if (state.status === 'waiting') set({ status: 'free', error: null });
-    else if (state.status === 'owned') revoke();
     return 'none';
   } finally {
     set({ busy: false });

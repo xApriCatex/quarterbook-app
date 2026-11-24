@@ -5,10 +5,14 @@ type Secret = typeof import('../secret.native');
 
 const mockChain = new Map<string, string>();
 const mockFiles = new Map<string, string>();
-const mockState = { writes: 'ok' as 'ok' | 'refused', fileFails: false };
+const mockState = { writes: 'ok' as 'ok' | 'refused', fileFails: false, slow: new Map<string, number>() };
 jest.mock('expo-secure-store', () => ({
   getItemAsync: async (k: string) => mockChain.get(k) ?? null,
-  setItemAsync: async (k: string, v: string) => { if (mockState.writes === 'refused') throw new Error('keychain busy'); mockChain.set(k, v); },
+  setItemAsync: async (k: string, v: string) => {
+    if (mockState.slow.has(v)) await new Promise(r => setTimeout(r, mockState.slow.get(v)));
+    if (mockState.writes === 'refused') throw new Error('keychain busy');
+    mockChain.set(k, v);
+  },
 }));
 jest.mock('expo-file-system', () => {
   class File {
@@ -21,6 +25,7 @@ jest.mock('expo-file-system', () => {
     async write(t: string) { await Promise.resolve(); this.writeSync(t); }
     textSync() { return mockFiles.get(this.uri) ?? ''; }
     delete() { mockFiles.delete(this.uri); }
+    moveSync(to: { uri: string }) { mockFiles.set(to.uri, mockFiles.get(this.uri) ?? ''); mockFiles.delete(this.uri); }
   }
   return { File, Paths: { document: { uri: 'document' } } };
 });
@@ -29,7 +34,7 @@ let secret!: Secret;
 beforeEach(() => {
   mockChain.clear();
   mockFiles.clear();
-  Object.assign(mockState, { writes: 'ok', fileFails: false });
+  Object.assign(mockState, { writes: 'ok', fileFails: false, slow: new Map() });
   jest.useFakeTimers();
   jest.isolateModules(() => { secret = require('../secret.native'); });
 });
@@ -57,5 +62,26 @@ describe('the keychain on the phone', () => {
     mockState.writes = 'refused';
     mockState.fileFails = true;
     expect(await settle(secret.writeSecret('pro', '1'))).toBe(false);
+  });
+});
+
+describe('the spare file and the order of writes (re-read)', () => {
+  it('an empty or half-written spare left by a crash reads as "couldn\'t read", never as a value', async () => {
+    mockChain.set('applock', '1');
+    mockFiles.set('document/.secret-applock', '');
+    expect(await settle(secret.readSecret('applock'))).toBeUndefined();
+    mockFiles.set('document/.secret-applock', '0\n#ke');
+    expect(await settle(secret.readSecret('applock'))).toBeUndefined();
+  });
+  it('a crash between writing the new spare and renaming it still finds the complete new copy', async () => {
+    mockFiles.set('document/.part-secret-pro', '1\n#kept');
+    expect(await settle(secret.readSecret('pro'))).toBe('1');
+  });
+  it('a slow earlier write never lands after a later one', async () => {
+    mockState.slow.set('1', 500);
+    const first = secret.writeSecret('pro', '1');
+    const second = secret.writeSecret('pro', '0');
+    await settle(Promise.all([first, second]));
+    expect(mockChain.get('pro')).toBe('0');
   });
 });

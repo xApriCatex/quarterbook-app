@@ -363,3 +363,60 @@ describe('QA sweep 2026-11-24: purchase answers that arrive late or fail to save
     expect(pro._state().product).toBe('failed');
   });
 });
+
+describe('purchase answers in any order (re-read of the 2026-11-24 fixes)', () => {
+  const holdAll = () => {
+    const waits: ((v: P[]) => void)[] = [];
+    mockIap.getAvailablePurchases = () => new Promise<P[]>(r => { waits.push(r); });
+    return waits;
+  };
+  const real = mockIap.getAvailablePurchases;
+  afterEach(() => { mockIap.getAvailablePurchases = real; });
+  const until = async (f: () => boolean) => { for (let i = 0; i < 20 && !f(); i++) await tick(); expect(f()).toBe(true); };
+
+  it('an older "owned" answering first, then the newer refund: Pro ends', async () => {
+    mockSecrets.set('pro', '1');
+    kit.owned = [PRO];
+    const pro = load();
+    await pro.startPro();
+    const waits = holdAll();
+    const older = pro.refresh();
+    await until(() => waits.length === 1);
+    const newer = pro.refresh();
+    await until(() => waits.length === 2);
+    waits[0]([PRO]);
+    await older;
+    waits[1]([]); // refunded
+    await newer;
+    await tick();
+    expect(pro.isPro()).toBe(false);
+    expect(mockSecrets.get('pro')).toBe('0');
+  });
+  it('a refund still ends Pro when Restore could not sync with Apple (and Restore says it failed, not "none")', async () => {
+    mockSecrets.set('pro', '1');
+    kit.owned = [PRO];
+    const pro = load();
+    await pro.startPro();
+    kit.owned = [];
+    const sync = mockIap.restorePurchases;
+    mockIap.restorePurchases = async () => { throw new Error('offline'); };
+    try {
+      expect(await pro.restore()).toBe('failed');
+    } finally {
+      mockIap.restorePurchases = sync;
+    }
+    expect(pro.isPro()).toBe(false);
+  });
+  it('an older "not owned" never ends an Ask to Buy wait that started after it', async () => {
+    const pro = load();
+    await pro.startPro();
+    const waits = holdAll();
+    const older = pro.refresh();
+    await until(() => waits.length === 1);
+    await kit.onPurchase!({ productId: 'quarterbook.pro', purchaseState: 'pending' });
+    expect(pro._state().status).toBe('waiting');
+    waits[0]([]);
+    await older;
+    expect(pro._state().status).toBe('waiting');
+  });
+});
