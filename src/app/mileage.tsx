@@ -1,7 +1,7 @@
 // Mileage log (Pro): business journeys claimed at HMRC's flat rate per mile. Logging a new trip needs Pro; trips already
 // in the book are always shown, counted, changed and deleted, with or without Pro.
 import { router } from 'expo-router';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
@@ -34,7 +34,7 @@ export default function Mileage() {
 
   // Read at the moment it is needed (after a confirm box, say), not as it was when the button was drawn.
   const editingNow = useRef<Trip | null>(null);
-  editingNow.current = editing;
+  useEffect(() => { editingNow.current = editing; }, [editing]);
 
   const clear = () => { setEditing(null); setMiles(''); setPurpose(''); setDate(t); setBizId(null); };
   const startEdit = useCallback((trip: Trip) => {

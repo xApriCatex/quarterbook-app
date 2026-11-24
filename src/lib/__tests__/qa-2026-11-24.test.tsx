@@ -300,3 +300,23 @@ describe('QA M2: the app lock is not switched on if Pro ended while Face ID was 
     mockAuth.during = null;
   });
 });
+
+describe('QA M3: the Pro offer says what a second rental really gets', () => {
+  it('extra businesses get their own pack; UK rentals share one property pack', () => {
+    const { PRO_FEATURES } = require('../pro-common') as typeof import('../pro-common');
+    expect(PRO_FEATURES[0]).toMatch(/each business gets its own quarter pack/);
+    expect(PRO_FEATURES[0]).toMatch(/UK rentals share one property pack/);
+  });
+});
+
+describe('QA M4: the full entries export works the tax year and quarter out once per day, not once per entry', () => {
+  it('3,000 entries on 3 days need only 3 quarter look-ups', () => {
+    const { allEntries } = require('../csv') as typeof import('../csv');
+    const taxyear = require('../taxyear') as typeof import('../taxyear');
+    const days = ['2026-05-01', '2026-08-01', '2026-11-01'];
+    const d = book([B('b1', 'Plumbing')], Array.from({ length: 3000 }, (_, i) => E('b1', days[i % 3], 'se.turnover', 100)));
+    const spy = jest.spyOn(taxyear, 'quarterOf');
+    expect(allEntries(d).split('\n').length).toBeGreaterThan(3000);
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+});

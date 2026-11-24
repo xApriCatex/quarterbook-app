@@ -22,7 +22,7 @@ function writeSpare(key: string, value: string): boolean {
   try {
     const f = spare(key);
     if (!f.exists) f.create();
-    f.write(value);
+    f.writeSync(value); // finished before the read-back below
     return f.textSync() === value;
   } catch {
     return false;

@@ -16,7 +16,9 @@ jest.mock('expo-file-system', () => {
     constructor(dir: { uri: string }, name: string) { this.uri = `${dir.uri}/${name}`; }
     get exists() { return mockFiles.has(this.uri); }
     create() { if (mockState.fileFails) throw new Error('disk full'); mockFiles.set(this.uri, ''); }
-    write(t: string) { if (mockState.fileFails) throw new Error('disk full'); mockFiles.set(this.uri, t); }
+    writeSync(t: string) { if (mockState.fileFails) throw new Error('disk full'); mockFiles.set(this.uri, t); }
+    // Like the real one, write() finishes later: code that reads straight back after it sees the old text.
+    async write(t: string) { await Promise.resolve(); this.writeSync(t); }
     textSync() { return mockFiles.get(this.uri) ?? ''; }
     delete() { mockFiles.delete(this.uri); }
   }
