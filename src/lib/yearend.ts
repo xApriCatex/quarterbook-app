@@ -4,7 +4,7 @@
 import { CATEGORIES, category, KIND_NAME } from './categories';
 import { tripClaims, fmtMiles, VEHICLE_NAME } from './mileage';
 import { fmtMoney } from './money';
-import { type Business, type Data, ledger, totals } from './model';
+import { type Business, type Data, financeCostAllowedPct, ledger, totals } from './model';
 import { fmtDate, taxYearLabel, taxYearRange } from './taxyear';
 
 export const esc = (s: string) =>
@@ -16,6 +16,12 @@ export function yearEndName(bs: Business[], taxYear: number): string {
   const safe = name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'business';
   return `${safe}-year-end-${taxYearLabel(taxYear)}`;
 }
+
+/** Homes' mortgage interest: wholly a tax reduction from 2020-21, partly still a cost in the years before (QA C4). */
+const creditNote = (taxYear: number) => {
+  const pct = financeCostAllowedPct(taxYear);
+  return pct === 0 ? ' (tax reduction, not an expense)' : pct === 100 ? ' (an allowable cost this tax year)' : ` (${pct}% an allowable cost this tax year, the rest a tax reduction)`;
+};
 
 export function yearEndHtml(d: Data, bs: Business[], taxYear: number, madeOn: string): string {
   const b = bs[0];
@@ -30,7 +36,7 @@ export function yearEndHtml(d: Data, bs: Business[], taxYear: number, madeOn: st
 
   const catRows = cats.map(c => row([
     c.flow === 'in' ? 'In' : 'Out',
-    esc(c.name) + (c.disallowable ? ' (not allowed against tax)' : c.credit ? ' (tax reduction, not an expense)' : ''),
+    esc(c.name) + (c.disallowable ? ' (not allowed against tax)' : c.credit ? creditNote(taxYear) : ''),
     esc(c.box),
     fmtMoney(t.byCategory[c.code] ?? 0),
   ])).join('');

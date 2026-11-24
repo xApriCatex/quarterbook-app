@@ -41,8 +41,19 @@ export function finishCleanup() {
   retry();
 }
 
+// QA H2: one share at a time. Two exports whose names come out the same ("North West", "North-West") would otherwise
+// write the same cache file while the first is still on its way to the share sheet, and the first recipient would get the
+// second file's figures. Each share waits for the one before it to finish (sent or cancelled) before touching any file.
+let queue: Promise<unknown> = Promise.resolve();
+
 /** True only when the share sheet says the file went somewhere; a cancelled sheet is false (rule 43r). */
-export async function shareText(text: string, name: string, _mimeType: string): Promise<boolean> {
+export function shareText(text: string, name: string, mimeType: string): Promise<boolean> {
+  const run = queue.then(() => shareNow(text, name, mimeType));
+  queue = run.catch(() => undefined); // a failed share does not hold up the next
+  return run;
+}
+
+async function shareNow(text: string, name: string, _mimeType: string): Promise<boolean> {
   retry();
   const f = new File(Paths.cache, name);
   if (f.exists) f.delete();

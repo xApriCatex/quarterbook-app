@@ -13,9 +13,14 @@ const mockDirs = new Set<string>(); // folders in the cache (the file picker's c
 let mockListFails = false;
 const mockNoteAtDelete: boolean[] = []; // for each cache file deleted: was the clean-up already noted on disk?
 const mockShareAsync = jest.fn(async (_uri: string): Promise<string> => 'sharedAction');
+const mockText = new Map<string, string>(); // what each cache file holds
+const mockSent: string[] = []; // what each share sheet was handed, read when the sheet opened
 
 jest.mock('react-native', () => ({
-  Share: { sharedAction: 'sharedAction', dismissedAction: 'dismissedAction', share: async (c: { url: string }) => ({ action: await mockShareAsync(c.url) }) },
+  Share: { sharedAction: 'sharedAction', dismissedAction: 'dismissedAction', share: async (c: { url: string }) => {
+    mockSent.push(mockText.get(c.url) ?? '(no file)');
+    return { action: await mockShareAsync(c.url) };
+  } },
 }));
 jest.mock('expo-document-picker', () => ({}));
 jest.mock('expo-file-system', () => {
@@ -29,9 +34,10 @@ jest.mock('expo-file-system', () => {
       if (n > 0) { mockFlaky.set(this.uri, n - 1); throw new Error('busy'); }
       if (this.uri.startsWith('cache/')) mockNoteAtDelete.push(mockDisk.has('document/cleanup-owed'));
       mockDisk.delete(this.uri);
+      mockText.delete(this.uri);
     }
     create() { mockDisk.add(this.uri); }
-    write() {}
+    write(t: string) { mockText.set(this.uri, t); }
   }
   class Directory {
     uri: string;
@@ -58,6 +64,8 @@ beforeEach(() => {
   mockNoteAtDelete.length = 0;
   mockListFails = false;
   mockShareAsync.mockClear();
+  mockText.clear();
+  mockSent.length = 0;
   relaunch();
 });
 
@@ -152,4 +160,25 @@ it('says whether the share sheet sent the file: a cancelled sheet is false', asy
   expect(await share.shareText('a,b', 'pack.csv', 'text/csv')).toBe(true);
   mockShareAsync.mockResolvedValueOnce('dismissedAction');
   expect(await share.shareText('a,b', 'pack.csv', 'text/csv')).toBe(false);
+});
+
+// QA H2: "North West" and "North-West" both make North-West-...csv. Two shares started together each hand over their own
+// figures: the second waits for the first sheet to close before it writes the file.
+it('two shares under the same file name, started together, each send their own contents', async () => {
+  let close!: (a: string) => void;
+  mockShareAsync.mockImplementationOnce(() => new Promise<string>(r => { close = r; }));
+  const first = share.shareText('North West,111', 'North-West-2026-27.csv', 'text/csv');
+  const second = share.shareText('North-West,222', 'North-West-2026-27.csv', 'text/csv');
+  await new Promise(r => setTimeout(r, 0));
+  expect(mockSent).toEqual(['North West,111']); // the second has not touched the file while the first sheet is open
+  close('sharedAction');
+  expect(await first).toBe(true);
+  expect(await second).toBe(true);
+  expect(mockSent).toEqual(['North West,111', 'North-West,222']);
+});
+
+it('a share that fails does not hold up the next one', async () => {
+  mockShareAsync.mockRejectedValueOnce(new Error('sheet failed'));
+  await expect(share.shareText('a', 'x.csv', 'text/csv')).rejects.toThrow('sheet failed');
+  expect(await share.shareText('b', 'x.csv', 'text/csv')).toBe(true);
 });

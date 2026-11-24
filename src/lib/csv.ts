@@ -1,7 +1,7 @@
 // Spreadsheets out of the app. Both open in Excel and Numbers; plain numbers (no £) so they can be added up and imported.
 import { CATEGORIES, category, KIND_NAME } from './categories';
 import { plain } from './money';
-import { type Business, type Data, ledger, quarterTotals, totals } from './model';
+import { type Business, type Data, financeCostAllowedPct, ledger, quarterTotals, type Totals, totals } from './model';
 import { fmtDate, quarterOf, taxYearLabel, taxYearOf, taxYearRange } from './taxyear';
 
 const cell = (v: unknown) => {
@@ -59,9 +59,16 @@ export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
     line(['Money in or out', 'Category', 'HMRC box', 'MTD field',
       ...rows.flatMap(r => [`Q${r.q.n} only`, `Q${r.q.n} to date (to ${fmtDate(r.q.end)})`])]),
   ];
+  const pct = financeCostAllowedPct(taxYear);
   for (const c of cats) {
+    // Homes' mortgage interest: box 44 holds only the part its tax year no longer took off profit (QA C4).
+    const paid = (t: Totals) => (c.credit ? t.credit : t.byCategory[c.code] ?? 0);
     out.push(line([c.flow === 'in' ? 'In' : 'Out', c.name + (c.disallowable ? ' (not allowed against tax)' : ''), c.box, c.mtd,
-      ...rows.flatMap(r => [plain(r.quarter.byCategory[c.code] ?? 0), plain(r.toDate.byCategory[c.code] ?? 0)])]));
+      ...rows.flatMap(r => [plain(paid(r.quarter)), plain(paid(r.toDate))])]));
+    if (c.credit && pct) {
+      out.push(line(['Out', `${c.name}: the part still allowed as a cost in ${taxYearLabel(taxYear)} (${pct}%)`, '26', 'expenses.financialCosts',
+        ...rows.flatMap(r => [plain(r.quarter.creditAllowed), plain(r.toDate.creditAllowed)])]));
+    }
     // HMRC wants the part it doesn't allow sent as well, in its own field: without it the whole amount would reduce the profit.
     if (c.disallowMtd) {
       out.push(line(['Out', `${c.name}: the part not allowed (all of it)`, c.disallowBox, c.disallowMtd,
@@ -74,7 +81,9 @@ export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
     ...rows.flatMap(r => [plain(r.quarter.out), plain(r.toDate.out)])]));
   out.push(line(['Total', 'Profit (money in minus allowable expenses)', '', '', ...rows.flatMap(r => [plain(r.quarter.profit), plain(r.toDate.profit)])]));
   if (b.kind === 'property') {
-    out.push(line(['Mortgage interest (homes) is not in the allowable expenses or profit: it usually earns a basic-rate (20%) tax reduction instead, within HMRC limits. Send it as residentialFinancialCost.']));
+    out.push(line([pct
+      ? `In ${taxYearLabel(taxYear)}, ${pct}% of mortgage interest (homes) was still an allowable cost: that part is in the allowable expenses and profit above (box 26). ${pct === 100 ? 'None of it goes' : 'The rest is not, and goes'} in box 44 for the basic-rate (20%) tax reduction, within HMRC limits.`
+      : 'Mortgage interest (homes) is not in the allowable expenses or profit: it usually earns a basic-rate (20%) tax reduction instead, within HMRC limits. Send it as residentialFinancialCost.']));
   }
   out.push('');
   out.push(line(['If your turnover is under £90,000 a year, HMRC accepts one total for expenses (consolidatedExpenses) instead of each category.']));

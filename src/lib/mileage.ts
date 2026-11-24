@@ -3,6 +3,7 @@
 //   cars and goods vehicles: first 10,000 business miles 45p a mile before 6 April 2026, 55p from the 2026-27 tax year;
 //   25p a mile after 10,000; motorcycles 24p. Bicycles are not in simplified expenses, so they are not offered.
 // Landlords may use the same rates (HMRC Property Income Manual PIM2220).
+import type { BusinessKind } from './categories';
 import type { Business, Entry, Trip, Vehicle } from './model';
 import { taxYearOf } from './taxyear';
 
@@ -14,6 +15,14 @@ export const RATE_55_FROM = 2026;
 export const carRate = (taxYear: number) => (taxYear >= RATE_55_FROM ? 55 : 45);
 export const CAR_RATE_AFTER = 25;
 export const MOTORCYCLE_RATE = 24;
+
+/**
+ * QA C5: the first tax year the flat rate may be claimed. Trades: simplified expenses began in 2013-14. Landlords: from
+ * 6 April 2017 (2017-18; HMRC's property mileage rates page); the earlier informal concession had ended. A trip before then
+ * is kept in the log but claims nothing, as the real running costs would have to be worked out instead.
+ */
+export const FLAT_RATE_FROM: Record<BusinessKind, number> = { self: 2013, property: 2017 };
+export const flatRateAllowed = (kind: BusinessKind, taxYear: number) => taxYear >= FLAT_RATE_FROM[kind];
 
 export const VEHICLE_NAME: Record<Vehicle, string> = { car: 'Car or van', motorcycle: 'Motorcycle' };
 
@@ -32,17 +41,19 @@ export function claimFor(tenths: number, vehicle: Vehicle, taxYear: number): num
  */
 export function tripClaims(trips: Trip[], businesses: Business[]): Map<string, number> {
   const kind = new Map(businesses.map(b => [b.id, b.kind]));
-  const groups = new Map<string, Trip[]>();
+  const groups = new Map<string, { kind: BusinessKind; year: number; list: Trip[] }>();
   for (const t of trips) {
     const k = kind.get(t.businessId);
     if (!k) continue;
-    const key = `${k === 'self' ? t.businessId : 'property'}|${taxYearOf(t.date)}|${t.vehicle}`;
-    groups.set(key, [...(groups.get(key) ?? []), t]);
+    const year = taxYearOf(t.date);
+    const key = `${k === 'self' ? t.businessId : 'property'}|${year}|${t.vehicle}`;
+    const g = groups.get(key);
+    if (g) g.list.push(t); else groups.set(key, { kind: k, year, list: [t] }); // QA M5: added to, never copied per trip
   }
   const out = new Map<string, number>();
-  for (const list of groups.values()) {
+  for (const { kind: k, year, list } of groups.values()) {
+    if (!flatRateAllowed(k, year)) { list.forEach(t => out.set(t.id, 0)); continue; }
     list.sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
-    const year = taxYearOf(list[0].date);
     let miles = 0;
     let claimed = 0;
     for (const t of list) {

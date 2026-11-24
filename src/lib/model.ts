@@ -61,14 +61,29 @@ export function ledger(d: Data): Entry[] {
 export const byNewest = (a: Entry, b: Entry) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1);
 
 /** `out` is allowable expenses only; `disallowed` (client entertaining) and `credit` (homes' mortgage interest) are kept out of profit. */
-export type Totals = { in: number; out: number; disallowed: number; credit: number; profit: number; byCategory: Record<string, number>; count: number };
+export type Totals = {
+  in: number; out: number; disallowed: number; credit: number; profit: number; byCategory: Record<string, number>; count: number;
+  /** The part of homes' mortgage interest still taken off profit in its tax year (none from 2020-21; see financeCostAllowedPct). */
+  creditAllowed: number;
+};
+
+/**
+ * How much of homes' mortgage interest (per cent) a tax year still takes off profit. HMRC phased the deduction out: all of it up
+ * to 2016-17, then 75%, 50% and 25%, and none from 2020-21; the rest earns the basic-rate tax reduction (box 44). QA C4: the
+ * year of the payment decides, so an older year's pack is not worked out under today's rule.
+ */
+export function financeCostAllowedPct(taxYear: number): number {
+  if (taxYear <= 2016) return 100;
+  return taxYear === 2017 ? 75 : taxYear === 2018 ? 50 : taxYear === 2019 ? 25 : 0;
+}
 
 /**
  * Adds up entries between two dates (inclusive). Money HMRC won't allow (client entertaining) is kept out of profit, and so is
- * mortgage interest on homes, which HMRC doesn't deduct (it earns a basic-rate tax reduction instead, within limits, from box 44).
+ * mortgage interest on homes, which HMRC doesn't deduct (it earns a basic-rate tax reduction instead, within limits, from box 44)
+ * beyond the share its tax year still allowed. `byCategory` holds what was paid in each category.
  */
 export function totals(entries: Entry[], from: string, to: string, businessId?: string | string[]): Totals {
-  const t: Totals = { in: 0, out: 0, disallowed: 0, credit: 0, profit: 0, byCategory: {}, count: 0 };
+  const t: Totals = { in: 0, out: 0, disallowed: 0, credit: 0, creditAllowed: 0, profit: 0, byCategory: {}, count: 0 };
   const ids = businessId === undefined ? null : new Set(Array.isArray(businessId) ? businessId : [businessId]);
   for (const e of entries) {
     if (e.date < from || e.date > to || (ids && !ids.has(e.businessId))) continue;
@@ -76,8 +91,13 @@ export function totals(entries: Entry[], from: string, to: string, businessId?: 
     t.byCategory[e.category] = (t.byCategory[e.category] ?? 0) + e.amount;
     if (e.flow === 'in') t.in += e.amount;
     else if (category(e.category)?.disallowable) t.disallowed += e.amount;
-    else if (category(e.category)?.credit) t.credit += e.amount;
-    else t.out += e.amount;
+    else if (category(e.category)?.credit) {
+      const pct = financeCostAllowedPct(taxYearOf(e.date));
+      const allowed = pct ? Math.round((e.amount * pct) / 100) : 0;
+      t.out += allowed;
+      t.creditAllowed += allowed;
+      t.credit += e.amount - allowed;
+    } else t.out += e.amount;
   }
   t.profit = t.in - t.out;
   return t;
