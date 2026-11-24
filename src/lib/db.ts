@@ -34,6 +34,28 @@ function write(d: Data) {
   try { s.setItem(KEY, JSON.stringify(d)); } catch { throw new Error(SAVE_FAILED); }
 }
 
+/** Every receipt photo name the stored book (and the kept copy of damaged data) points at, read just before a sweep
+ *  deletes photos. Null when the stored text can't be read: then nothing is deleted. */
+export function storedReceipts(): Set<string> | null {
+  const names = new Set<string>();
+  for (const key of [KEY, RESCUE_KEY]) {
+    const raw = storage()?.getItem(key);
+    if (!raw) continue;
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); } catch { return null; }
+    const entries = (parsed as { entries?: unknown } | null)?.entries;
+    if (entries === undefined) continue;
+    if (!Array.isArray(entries)) return null;
+    for (const e of entries) {
+      const list = (e as { receipts?: unknown } | null)?.receipts;
+      if (list === undefined || list === null) continue;
+      if (!Array.isArray(list)) return null;
+      list.forEach(n => { if (typeof n === 'string') names.add(n); });
+    }
+  }
+  return names;
+}
+
 export function loadAll(): Data {
   return read();
 }

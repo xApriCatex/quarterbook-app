@@ -72,6 +72,23 @@ export function loadAll(): Data {
   return data;
 }
 
+/**
+ * Every receipt photo name any saved entry row points at, read from the file itself right before a sweep deletes photos,
+ * so a row the loader kept out of the screens (a damaged amount, say) still keeps its photos. Null when a row's photo list
+ * can't be read at all: then nobody can say which photos are unused, and nothing is deleted.
+ */
+export function storedReceipts(): Set<string> | null {
+  const names = new Set<string>();
+  for (const r of open().getAllSync<{ receipts: unknown }>('SELECT receipts FROM entry')) {
+    if (r.receipts === null || r.receipts === undefined || r.receipts === '') continue;
+    let list: unknown;
+    try { list = JSON.parse(String(r.receipts)); } catch { return null; }
+    if (!Array.isArray(list) || !list.every(n => typeof n === 'string')) return null;
+    list.forEach(n => names.add(n));
+  }
+  return names;
+}
+
 let problem = 0;
 /** How many stored records couldn't be read when the app started (0 when all is well). */
 export function loadProblem(): number {

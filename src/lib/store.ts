@@ -66,7 +66,10 @@ export const onChange = (l: () => void) => subscribe(l);
  */
 export function receiptsInUse(now = Date.now()): Set<string> | null {
   if (readFailed) return null;
-  const names = new Set<string>();
+  // What the saved file itself points at, read now: a row kept out of the screens as damaged still owns its photos.
+  let names: Set<string> | null;
+  try { names = db.storedReceipts(); } catch (e) { console.warn('storage read (receipts)', e); return null; }
+  if (!names) return null;
   for (const e of data.entries) e.receipts?.forEach(n => names.add(n));
   // An Undo can still bring this entry back, so its photos stay (the delete bar shows for 8 seconds; a little extra here).
   recentlyDeleted(now, 15000)?.entry.receipts?.forEach(n => names.add(n));

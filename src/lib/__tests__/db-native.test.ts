@@ -203,3 +203,26 @@ describe('the Pro upgrade on a phone that already has records', () => {
     expect(ran[1]).toBe('PRAGMA user_version = 3');
   });
 });
+
+describe('QA C1: a partly readable book never loses the photos of the rows it could not read', () => {
+  const entryRow = (id: string, amount: number, receipts: string | null) => ({ id, business_id: 'b1', flow: 'out', amount,
+    date: '2026-11-07', category: 'se.costOfGoods', title: 'Parts', note: '', created_at: 1, updated_at: 1, receipts });
+  const seedRows = (bad: Record<string, unknown>) => {
+    mockSql.failOpen = false;
+    mockSql.tables.set('business', new Map([['b1', { id: 'b1', name: 'Plumbing', kind: 'self', archived: 0, sort: 0, created_at: 1 }]]));
+    mockSql.tables.set('entry', new Map([['e1', entryRow('e1', 500, '["good12345.jpg"]')], ['e2', bad]]));
+  };
+
+  it('a row kept out of the screens (an amount of zero) still keeps its photo out of the sweep', () => {
+    seedRows(entryRow('e2', 0, '["kept12345.jpg"]'));
+    const store = launch();
+    expect(store.getData().entries.map(e => e.id)).toEqual(['e1']);
+    expect(store.unreadableAtStart()).toBe(1);
+    expect([...store.receiptsInUse()!].sort()).toEqual(['good12345.jpg', 'kept12345.jpg']);
+  });
+
+  it('a photo list that cannot be read at all stops the sweep (null), instead of guessing which photos are unused', () => {
+    seedRows(entryRow('e2', 500, '{not a list'));
+    expect(launch().receiptsInUse()).toBeNull();
+  });
+});
