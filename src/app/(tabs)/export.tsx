@@ -64,8 +64,15 @@ export default function Export() {
             <Muted>{property ? bs.map(b => b.name).join(', ') : KIND_NAME.self}{bs.every(b => b.archived) ? ' · not in use' : ''} · {n} {n === 1 ? 'entry' : 'entries'} in {label}</Muted>
             {property ? <Muted>HMRC counts all your UK lets as one property business, so they share one update.</Muted> : null}
             <Button label="Share quarter pack" onPress={() => share(quarterPack(getData(), bs, year), `${safe(name)}-quarter-pack-${label}.csv`, true)}
-              hint="A spreadsheet with each HMRC category, quarter by quarter and year to date" />
-            <Muted>For your quarterly update: each HMRC category, quarter by quarter and year to date.</Muted>
+              hint="A spreadsheet with each HMRC category Quarterbook records, quarter by quarter and year to date" />
+            <Muted>For your quarterly update: each HMRC category Quarterbook records, quarter by quarter and year to date.</Muted>
+            {/* QA re-read H1: HMRC's property update also has a field Quarterbook doesn't record, so it is named here. */}
+            {property ? (
+              <Muted>
+                Not in the pack: residential finance costs brought forward (mortgage interest from earlier years that hasn&apos;t
+                had its tax reduction yet). If you have any, add them in your bridging software.
+              </Muted>
+            ) : null}
             <Button label={pro ? 'Share year-end PDF' : 'Year-end PDF (Pro)'} kind="quiet" onPress={() => void yearEnd(bs)}
               hint="A printable summary of the tax year: totals by HMRC box, mileage and every entry" />
           </Card>

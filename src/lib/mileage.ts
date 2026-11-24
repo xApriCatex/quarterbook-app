@@ -24,6 +24,18 @@ export const MOTORCYCLE_RATE = 24;
 export const FLAT_RATE_FROM: Record<BusinessKind, number> = { self: 2013, property: 2017 };
 export const flatRateAllowed = (kind: BusinessKind, taxYear: number) => taxYear >= FLAT_RATE_FROM[kind];
 
+/**
+ * The note shown for a tax year before the flat rate became law for this kind of business. QA re-read R11: before 2017-18
+ * landlords could use the rates only by HMRC's earlier concession, which had conditions this app can't check, so the trip
+ * claims nothing here and the note says how to claim it rather than telling everyone to use real running costs.
+ */
+export function beforeFlatRate(kind: BusinessKind): string {
+  const from = `${FLAT_RATE_FROM[kind]}-${String((FLAT_RATE_FROM[kind] + 1) % 100).padStart(2, '0')}`;
+  return kind === 'property'
+    ? `The flat rate became law for landlords from the ${from} tax year. Before that, HMRC allowed it only by concession, with conditions Quarterbook can't check, so a trip before then is kept here but claims nothing. For those years, add either the flat-rate amount (if the concession applied to you) or the vehicle's real business running costs as an expense yourself.`
+    : `Trades could only use the flat rate from the ${from} tax year, so a trip before that is kept here but claims nothing. For those years, add the vehicle's real business running costs as expenses instead.`;
+}
+
 export const VEHICLE_NAME: Record<Vehicle, string> = { car: 'Car or van', motorcycle: 'Motorcycle' };
 
 /** The claim, in pence, for the first `tenths` tenths of a mile of the year: exact, not yet rounded (a tenth at 55p is 5.5p). */

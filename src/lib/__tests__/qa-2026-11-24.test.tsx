@@ -159,6 +159,14 @@ describe('QA C5: HMRC\'s flat mileage rate only from the year it began for that 
     expect(claims.get('t1')).toBe(0);
     expect(claims.get('t2')).toBe(4500);
   });
+  it("QA re-read R11: a landlord's note for those years names HMRC's earlier concession, not only real running costs", () => {
+    const { beforeFlatRate } = require('../mileage') as typeof import('../mileage');
+    expect(beforeFlatRate('property')).toContain('2017-18');
+    expect(beforeFlatRate('property')).toMatch(/concession/);
+    expect(beforeFlatRate('property')).toMatch(/flat-rate amount/);
+    expect(beforeFlatRate('self')).toContain('2013-14');
+    expect(beforeFlatRate('self')).not.toMatch(/concession/);
+  });
 });
 
 describe('QA H1: lease premiums and reverse premiums have their own SA105 boxes', () => {
@@ -210,6 +218,15 @@ describe('QA M6: a clock moved back doesn\'t make a button ignore taps', () => {
     steady += 100;
     await fireEvent.press(screen.getByRole('button', { name: 'Share quarter pack' }));
     expect(onPress).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('QA re-read H1: the Export screen says what the quarter pack leaves out', () => {
+  it('a landlord is told residential finance costs brought forward are not in the pack; a trade is not', async () => {
+    store.replaceAllData(book([B('b1', 'Plumbing'), B('p1', 'Flat 2', 'property')], [E('p1', '2026-06-01', 'pr.rent', 10000), E('b1', '2026-06-01', 'se.turnover', 100)]));
+    await render(<Export />);
+    expect(screen.getAllByText(/brought forward/)).toHaveLength(1);
+    expect(screen.queryAllByText(/each HMRC category,/)).toHaveLength(0);
   });
 });
 

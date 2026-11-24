@@ -9,7 +9,7 @@ import { confirm } from '@/components/confirm';
 import { DateField } from '@/components/date-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, Muted, Screen, Segmented } from '@/components/ui';
 import { useToday } from '@/lib/clock';
-import { CAR_RATE_AFTER, carRate, FLAT_RATE_FROM, flatRateAllowed, fmtMiles, milesToTenths, MOTORCYCLE_RATE, THRESHOLD_MILES, tripClaims, VEHICLE_NAME } from '@/lib/mileage';
+import { beforeFlatRate, CAR_RATE_AFTER, carRate, flatRateAllowed, fmtMiles, milesToTenths, MOTORCYCLE_RATE, THRESHOLD_MILES, tripClaims, VEHICLE_NAME } from '@/lib/mileage';
 import type { Business, Trip, Vehicle } from '@/lib/model';
 import { fmtMoney } from '@/lib/money';
 import { NEEDS_PRO, usePro } from '@/lib/pro';
@@ -62,8 +62,7 @@ export default function Mileage() {
       </Muted>
       {biz && !flatRateAllowed(biz.kind, year) ? (
         <Muted>
-          {biz.kind === 'property' ? 'Landlords' : 'Trades'} could only use the flat rate from the {taxYearLabel(FLAT_RATE_FROM[biz.kind])} tax year,
-          so a trip before that is kept here but claims nothing. For those years, add the vehicle's real business running costs as expenses instead.
+          {beforeFlatRate(biz.kind)}
         </Muted>
       ) : null}
 

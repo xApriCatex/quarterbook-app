@@ -191,8 +191,9 @@ describe('backups that are not quite right', () => {
     }
   });
   it('the future-dated count reads right for more than one', () => {
-    expect(() => fromBackup(JSON.stringify(good()), '2026-04-05')).toThrow(/has 8 entries dated after today \(5 Apr 2026\)/);
-    expect(() => fromBackup(JSON.stringify(good()), '2026-10-04')).toThrow(/has 1 entry dated after today/);
+    // One day's leeway for a backup made in a time zone ahead (QA re-read R8): "today" here is a day before the old checks.
+    expect(() => fromBackup(JSON.stringify(good()), '2026-04-04')).toThrow(/has 8 entries dated after today \(4 Apr 2026\)/);
+    expect(() => fromBackup(JSON.stringify(good()), '2026-10-03')).toThrow(/has 1 entry dated after today/);
   });
 });
 
