@@ -30,7 +30,9 @@ export default function Businesses() {
           {editing === b.id ? (
             <>
               <Field value={rename} onChangeText={setRename} accessibilityLabel={`New name for ${b.name}`} autoFocus />
-              <Button label="Save name" onPress={() => { if (!rename.trim() || attempt(() => saveBusiness({ ...b, name: rename.trim() }))) setEditing(null); }} />
+              {/* QA L1: a blank name can't be saved, rather than closing as if it had been */}
+              <Button label={rename.trim() ? 'Save name' : 'Type a name'} disabled={!rename.trim()}
+                onPress={() => { if (rename.trim() && attempt(() => saveBusiness({ ...b, name: rename.trim() }))) setEditing(null); }} />
             </>
           ) : (
             <>

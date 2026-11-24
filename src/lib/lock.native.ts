@@ -36,6 +36,8 @@ export async function setLock(on: boolean): Promise<boolean> {
     // The owner proves it works before it is switched on, so they know what to expect next time.
     const r = await LocalAuthentication.authenticateAsync({ promptMessage: 'Turn on the app lock' });
     if (!r.success) return false;
+    // QA M2: Pro may have ended (a refund) while Face ID was up; the check holds only if it still holds now.
+    if (!isPro()) throw new Error(NEEDS_PRO.lock);
   }
   if (!(await writeSecret(KEY, on ? '1' : '0'))) throw new Error(LOCK_SAVE_FAILED);
   watchers.forEach(f => f(on));

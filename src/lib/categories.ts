@@ -43,6 +43,9 @@ export const CATEGORIES: Category[] = [
   // UK property: money in
   { code: 'pr.rent', kind: 'property', flow: 'in', name: 'Rent received', hint: 'Rent from tenants, before any agent fees', box: '20', mtd: 'income.periodAmount' },
   { code: 'pr.otherIncome', kind: 'property', flow: 'in', name: 'Other property income', hint: 'Charges for services, kept deposits', box: '20', mtd: 'income.otherIncome' },
+  // QA H1: SA105 boxes 22 and 23 have their own MTD fields, so they are never folded into box 20.
+  { code: 'pr.leasePremium', kind: 'property', flow: 'in', name: 'Premium for granting a lease', hint: 'The taxable part of a lump sum for a lease of 50 years or less', box: '22', mtd: 'income.premiumsOfLeaseGrant' },
+  { code: 'pr.reversePremium', kind: 'property', flow: 'in', name: 'Reverse premium or inducement', hint: 'A payment you got as an incentive to take on a lease', box: '23', mtd: 'income.reversePremiums' },
   // UK property: money out
   { code: 'pr.premises', kind: 'property', flow: 'out', name: 'Insurance, ground rent and rates', hint: 'Landlord insurance, service charges, council tax when empty', box: '24', mtd: 'expenses.premisesRunningCosts' },
   { code: 'pr.repairs', kind: 'property', flow: 'out', name: 'Repairs and maintenance', hint: 'Fixing the property, safety certificates', box: '25', mtd: 'expenses.repairsAndMaintenance' },

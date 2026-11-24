@@ -98,10 +98,14 @@ export function allEntries(d: Data, taxYear?: number): string {
     'Amount', 'Signed amount', 'Note', 'ID'])];
   const rows = ledger(d).filter(e => taxYear === undefined || taxYearOf(e.date) === taxYear)
     .sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
+  // QA M4: the tax year and quarter are worked out once per day, not once per entry (a busy book has many entries a day).
+  const when = new Map<string, [string, string]>();
   for (const e of rows) {
     const b = biz.get(e.businessId);
     const c = category(e.category);
-    out.push(line([e.date, taxYearLabel(taxYearOf(e.date)), `Q${quarterOf(e.date).n}`, userText(b?.name), b ? KIND_NAME[b.kind] : '',
+    let w = when.get(e.date);
+    if (!w) { w = [taxYearLabel(taxYearOf(e.date)), `Q${quarterOf(e.date).n}`]; when.set(e.date, w); }
+    out.push(line([e.date, w[0], w[1], userText(b?.name), b ? KIND_NAME[b.kind] : '',
       e.flow === 'in' ? 'In' : 'Out', c?.name ?? e.category, c?.box ?? '', userText(e.title), plain(e.amount),
       plain(e.flow === 'in' ? e.amount : -e.amount), userText(e.note), e.id]));
   }

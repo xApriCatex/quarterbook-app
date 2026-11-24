@@ -27,9 +27,10 @@ export default function Export() {
   const all = ledger(d);
   const years = taxYearsWithData(all, t);
   // Until the last update of a tax year is sent (up to 7 May), that year is the one most people are here for.
-  const [chosen, setYear] = useState(exportYear(t));
+  // QA M7: until a year is picked by hand, the year follows the day (8 May moves it on even with the screen left open).
+  const [chosen, setYear] = useState<number | null>(null);
   // Re-checked on every draw (rule 41j): after a restore the chosen year may hold nothing, and with one year the chips are hidden.
-  const year = years.includes(chosen) ? chosen : exportYear(t);
+  const year = chosen !== null && years.includes(chosen) ? chosen : exportYear(t);
   const label = taxYearLabel(year);
   const yr = taxYearRange(year);
 

@@ -17,7 +17,7 @@ export type RestoreResult = 'restored' | 'none' | 'failed';
 
 /** What Pro adds, in the words the paywall and every "needs Pro" message use. */
 export const PRO_FEATURES = [
-  'More than one income source, each with its own quarter pack',
+  'More than one income source: each business gets its own quarter pack, and all your UK rentals share one property pack, as HMRC asks',
   'Receipt photos on your entries',
   'A mileage log at HMRC\'s flat rates',
   'A year-end PDF summary for each business',

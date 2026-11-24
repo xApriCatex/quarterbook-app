@@ -1,0 +1,302 @@
+// The outside QA sweep of 24 November 2026 (reports/qa-sweep-2026-11-24-quarterbook.md): one test per finding fixed here,
+// each named after it, each failing on the code before the fix. The phone-only parts (purchase, keychain, share sheet,
+// SQLite) are tested in pro-native, secret-native, share-native and db-native.
+/* eslint-disable @typescript-eslint/no-require-imports -- the store and screens are loaded after the fakes are in place */
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+
+import type { Business, Data, Entry, Trip } from '../model';
+
+jest.mock('../db', () => jest.requireActual('../db.ts')); // the browser preview's storage, on a plain object below
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+let mockDay = '2026-11-07';
+const mockDayWatchers = new Set<() => void>();
+jest.mock('../clock', () => {
+  const { useSyncExternalStore } = require('react');
+  const sub = (l: () => void) => { mockDayWatchers.add(l); return () => { mockDayWatchers.delete(l); }; };
+  return { useToday: () => useSyncExternalStore(sub, () => mockDay), currentDay: () => mockDay, watchDay: () => () => {} };
+});
+let mockPro = true;
+jest.mock('../pro', () => ({
+  ...jest.requireActual('../pro-common'),
+  isPro: () => mockPro,
+  loadPrice: async () => {},
+  usePro: () => ({ status: mockPro ? 'owned' : 'free', price: null, product: 'failed', busy: false, error: null, pro: mockPro }),
+}));
+let mockParams: Record<string, string> = {};
+const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true };
+jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), router: mockRouter, useLocalSearchParams: () => mockParams }));
+const mockSetLock = jest.fn(async (_on: boolean) => true);
+jest.mock('../lock', () => ({
+  lockIsOn: async () => false, setLock: (on: boolean) => mockSetLock(on), onLockChange: () => () => {}, unlock: async () => true,
+  NO_PASSCODE: 'no passcode', LOCK_SAVE_FAILED: 'lock save failed',
+}));
+const mockAuth = { during: null as null | (() => void) };
+jest.mock('expo-local-authentication', () => ({
+  SecurityLevel: { NONE: 0, SECRET: 1, BIOMETRIC_WEAK: 2 },
+  getEnrolledLevelAsync: async () => 2,
+  authenticateAsync: async () => { mockAuth.during?.(); return { success: true }; },
+}));
+const mockSecrets = new Map<string, string>();
+jest.mock('../secret', () => ({
+  readSecret: async (k: string) => mockSecrets.get(k) ?? null,
+  writeSecret: async (k: string, v: string) => { mockSecrets.set(k, v); return true; },
+}));
+const mockKeep = { next: null as null | Promise<string[]> };
+const mockDiscarded: string[][] = [];
+jest.mock('../receipts', () => ({
+  keepReceipts: (picked: string[]) => mockKeep.next ?? Promise.resolve(picked.map((_, i) => `kept${i}.jpg`)),
+  discardReceipts: (names: string[]) => { mockDiscarded.push(names); },
+  pickReceipt: async () => 'cache/picked.jpg',
+  receiptUri: () => '',
+  release: () => {},
+  sweepReceipts: () => 0,
+  readReceipts: async () => ({}),
+  writeReceipts: async () => {},
+}));
+jest.mock('../tidy', () => ({ tidyNow: () => 0, startTidy: () => {}, TIDY_DELAY: 16000 }));
+jest.mock('../share', () => ({ shareText: async () => true, clearFiles: () => {}, pickText: async () => null, wipeCount: () => 0 }));
+jest.mock('../files', () => ({ applyRestore: async () => {}, shareYearEnd: async () => {}, backupText: async () => ({ text: '', missing: 0 }) }));
+jest.mock('../rate', () => ({ afterPackShared: async () => {} }));
+
+const mem = new Map<string, string>();
+let mockFull = false; // the device refuses every save
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null,
+  setItem: (k: string, v: string) => { if (mockFull || refuse(v)) throw new Error('QuotaExceededError'); mem.set(k, v); },
+  removeItem: (k: string) => { mem.delete(k); },
+};
+let refuse = (_v: string) => false;
+
+const store = require('../store') as typeof import('../store');
+const { quarterPack } = require('../csv') as typeof import('../csv');
+const { totals } = require('../model') as typeof import('../model');
+const { categoriesFor } = require('../categories') as typeof import('../categories');
+const { tripClaims } = require('../mileage') as typeof import('../mileage');
+const { addDays, today } = require('../taxyear') as typeof import('../taxyear');
+const { Button } = require('../../components/ui') as typeof import('../../components/ui');
+
+const SETTINGS = { onboarded: true, setAsidePct: 25, haptics: false, lastBusinessId: null, packsShared: 0 };
+const B = (id: string, name: string, kind: Business['kind'] = 'self'): Business => ({ id, name, kind, archived: false, sort: Number(id.slice(1)), createdAt: 1 });
+let seq = 0;
+const E = (businessId: string, date: string, category: string, amount: number, flow: Entry['flow'] = 'in'): Entry => ({
+  id: `e${++seq}`, businessId, flow, amount, date, category, title: category, note: '', createdAt: seq, updatedAt: seq,
+});
+const T = (id: string, businessId: string, tenths: number, date: string): Trip => ({
+  id, businessId, date, tenths, vehicle: 'car', purpose: 'Client visit', createdAt: 1, updatedAt: 1,
+});
+const book = (businesses: Business[], entries: Entry[] = [], trips: Trip[] = []): Data => ({ businesses, entries, trips, settings: SETTINGS });
+
+let alerts: string[] = [];
+let clock = 1_800_000_000_000;
+beforeEach(() => {
+  mem.clear();
+  mockFull = false;
+  refuse = () => false;
+  mockPro = true;
+  mockParams = {};
+  mockDay = '2026-11-07';
+  mockKeep.next = null;
+  mockDiscarded.length = 0;
+  mockSetLock.mockReset().mockImplementation(async () => true);
+  Object.values(mockRouter).forEach(f => (f as jest.Mock).mockClear?.());
+  alerts = [];
+  // Alerts are answered "yes" (the destructive button), and their titles kept.
+  jest.spyOn(Alert, 'alert').mockImplementation((title, _msg, buttons) => {
+    alerts.push(String(title));
+    buttons?.find(b => b.style === 'destructive')?.onPress?.();
+  });
+  // Each tap is a second later than the last, so the double-tap guard never swallows a test's taps.
+  jest.spyOn(Date, 'now').mockImplementation(() => (clock += 1000));
+  store.replaceAllData(book([B('b1', 'Plumbing')]));
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('QA C4: homes\' mortgage interest follows the rules of its own tax year', () => {
+  it('2019-20 still took 25% off profit; the other 75% is the tax reduction part', () => {
+    const es = [E('p1', '2019-06-01', 'pr.rent', 100000), E('p1', '2019-06-02', 'pr.mortgage', 40000, 'out')];
+    const t = totals(es, '2019-04-06', '2020-04-05');
+    expect(t.profit).toBe(90000);
+    expect(t.credit).toBe(30000);
+    expect(t.creditAllowed).toBe(10000);
+    const pack = quarterPack(book([B('p1', 'Flat 2', 'property')], es), [B('p1', 'Flat 2', 'property')], 2019);
+    expect(pack).toContain('Mortgage interest (homes),44,expenses.residentialFinancialCost,300.00,300.00');
+    expect(pack).toContain('Mortgage interest (homes): the part still allowed as a cost in 2019-20 (25%),26,expenses.financialCosts,100.00,100.00');
+  });
+  it('from 2020-21 none of it is taken off profit, as before', () => {
+    const t = totals([E('p1', '2026-06-01', 'pr.rent', 100000), E('p1', '2026-06-02', 'pr.mortgage', 40000, 'out')], '2026-04-06', '2027-04-05');
+    expect([t.profit, t.credit, t.creditAllowed]).toEqual([100000, 40000, 0]);
+  });
+});
+
+describe('QA C5: HMRC\'s flat mileage rate only from the year it began for that kind of business', () => {
+  it('a landlord\'s trip on 5 April 2017 earns nothing; on 6 April 2017 it earns 45p a mile', () => {
+    const bs = [B('p1', 'Flat 2', 'property')];
+    const claims = tripClaims([T('t1', 'p1', 1000, '2017-04-05'), T('t2', 'p1', 1000, '2017-04-06')], bs);
+    expect(claims.get('t1')).toBe(0);
+    expect(claims.get('t2')).toBe(4500);
+  });
+});
+
+describe('QA H1: lease premiums and reverse premiums have their own SA105 boxes', () => {
+  it('a £3,000 lease premium goes to box 22, not into other income', () => {
+    const lets = B('p1', 'Flat 2', 'property');
+    expect(categoriesFor('property', 'in').map(c => c.code)).toEqual(['pr.rent', 'pr.otherIncome', 'pr.leasePremium', 'pr.reversePremium']);
+    const pack = quarterPack(book([lets], [E('p1', '2026-07-15', 'pr.leasePremium', 300000)]), [lets], 2026);
+    expect(pack).toContain('In,Premium for granting a lease,22,income.premiumsOfLeaseGrant,0.00,0.00,3000.00,3000.00');
+    expect(pack).toContain('In,Other property income,20,income.otherIncome,0.00,0.00,0.00,0.00');
+    expect(pack).toContain('In,Reverse premium or inducement,23,income.reversePremiums,');
+  });
+});
+
+describe('QA H6: a save re-checks the day, so a phone clock moved back can\'t make a record the restore refuses', () => {
+  it('an entry or a trip dated after today is refused with a plain message, and nothing is saved', () => {
+    const tomorrow = addDays(today(), 1);
+    expect(() => store.saveEntry({ businessId: 'b1', flow: 'in', amount: 500, date: tomorrow, category: 'se.turnover', title: 'Job', note: '' }))
+      .toThrow(store.futureDate(tomorrow));
+    expect(() => store.saveTrip({ businessId: 'b1', date: tomorrow, tenths: 100, vehicle: 'car', purpose: '' })).toThrow(store.futureDate(tomorrow));
+    expect(store.getData().entries).toHaveLength(0);
+    expect(store.getData().trips).toHaveLength(0);
+  });
+});
+
+describe('QA M5: a long mileage history is worked out quickly', () => {
+  it('20,000 trips in one trade, vehicle and tax year', () => {
+    const trips = Array.from({ length: 20000 }, (_, i) => T(`t${i}`, 'b1', 100, '2026-06-01'));
+    const start = performance.now();
+    const claims = tripClaims(trips, [B('b1', 'Plumbing')]);
+    const ms = performance.now() - start;
+    expect(claims.size).toBe(20000);
+    expect(ms).toBeLessThan(800); // 2,285 ms before the fix
+  });
+});
+
+describe('QA M6: a clock moved back doesn\'t make a button ignore taps', () => {
+  it('a tap after the clock went back a day still works, and a real double tap is still one', async () => {
+    const onPress = jest.fn();
+    await render(<Button label="Share quarter pack" onPress={onPress} />);
+    let now = 1_900_000_000_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    await fireEvent.press(screen.getByRole('button', { name: 'Share quarter pack' }));
+    now -= 86_400_000; // the phone's clock set back a day
+    await fireEvent.press(screen.getByRole('button', { name: 'Share quarter pack' }));
+    now += 100; // a double tap
+    await fireEvent.press(screen.getByRole('button', { name: 'Share quarter pack' }));
+    expect(onPress).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('QA M7: an Export screen left open follows the day until a year is picked', () => {
+  it('on 8 May the untouched screen moves on to the new tax year', async () => {
+    const Export = require('../../app/(tabs)/export').default as () => React.JSX.Element;
+    store.replaceAllData(book([B('b1', 'Plumbing')], [E('b1', '2026-06-01', 'se.turnover', 10000)]));
+    mockDay = '2027-05-07';
+    await render(<Export />);
+    expect(screen.getByText('Tax year 2026-27')).toBeTruthy();
+    await act(async () => { mockDay = '2027-05-08'; mockDayWatchers.forEach(l => l()); });
+    expect(screen.getByText('Tax year 2027-28')).toBeTruthy();
+  });
+});
+
+describe('QA M8: Delete everything says so when the app lock could not be turned off', () => {
+  it('the book is wiped, and a lock still on is told, not hidden', async () => {
+    const Settings = require('../../app/settings').default as () => React.JSX.Element;
+    mockSetLock.mockImplementation(async () => { throw new Error('keychain refused'); });
+    await render(<Settings />);
+    await act(async () => { fireEvent.press(screen.getByText('Delete everything')); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(store.getData().businesses).toHaveLength(0);
+    expect(mockRouter.replace).toHaveBeenCalledWith('/welcome');
+    expect(alerts).toContain('The app lock is still on');
+  });
+});
+
+describe('QA M9: a first-run setup that failed halfway finishes on the retry', () => {
+  it('the source was saved but the next step was refused: the retry carries on with it, never adds it twice', async () => {
+    const Welcome = require('../../app/welcome').default as () => React.JSX.Element;
+    store.replaceAllData({ ...book([]), settings: { ...SETTINGS, onboarded: false } });
+    await render(<Welcome />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Get started' }));
+    await fireEvent.changeText(screen.getByLabelText('Name of the income source'), 'Plumbing');
+    refuse = v => v.includes('"onboarded":true');
+    await fireEvent.press(screen.getByRole('button', { name: 'Start with Plumbing' }));
+    expect(alerts).toEqual(["Couldn't save"]);
+    expect(store.getData().businesses.map(b => b.name)).toEqual(['Plumbing']);
+    refuse = () => false;
+    await fireEvent.press(screen.getByRole('button', { name: 'Carry on with Plumbing' }));
+    expect(alerts).toEqual(["Couldn't save"]);
+    expect(store.getData().businesses).toHaveLength(1);
+    expect(store.getData().settings.onboarded).toBe(true);
+    expect(mockRouter.replace).toHaveBeenCalledWith('/');
+  });
+});
+
+describe('QA M10: a trip delete that failed keeps the changes being typed into it', () => {
+  it('the error shows, the trip stays, and the editor keeps the new purpose', async () => {
+    const Mileage = require('../../app/mileage').default as () => React.JSX.Element;
+    store.replaceAllData(book([B('b1', 'Plumbing')], [], [T('t1', 'b1', 120, '2026-06-02')]));
+    await render(<Mileage />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Change' }));
+    await fireEvent.changeText(screen.getByLabelText('Purpose of the trip'), 'Edited purpose');
+    mockFull = true;
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Delete' })); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(alerts).toContain("Couldn't save");
+    expect(store.getData().trips).toHaveLength(1);
+    expect(screen.getByDisplayValue('Edited purpose')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
+  });
+});
+
+describe('QA L1: a blank new name can\'t look saved', () => {
+  it('with the name cleared, the button says to type one and does nothing; the editor stays open', async () => {
+    const Businesses = require('../../app/businesses').default as () => React.JSX.Element;
+    await render(<Businesses />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Rename' }));
+    await fireEvent.changeText(screen.getByLabelText('New name for Plumbing'), '  ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Type a name' }));
+    expect(screen.getByLabelText('New name for Plumbing')).toBeTruthy();
+    expect(store.getData().businesses[0].name).toBe('Plumbing');
+  });
+});
+
+describe('QA L2: the Quarter line shows the quarter\'s profit, as the store listing says', () => {
+  it('£100 in and £30 out this quarter shows a £70 profit', async () => {
+    const Home = require('../../app/(tabs)/index').default as () => React.JSX.Element;
+    store.replaceAllData(book([B('b1', 'Plumbing')], [E('b1', '2026-10-10', 'se.turnover', 10000), E('b1', '2026-10-11', 'se.travel', 3000, 'out')]));
+    await render(<Home />);
+    expect(screen.getByText(/This quarter: \+£100\.00 in, −£30\.00 out, profit £70\.00/)).toBeTruthy();
+  });
+});
+
+describe('QA H7: Cancel while a save is copying photos drops that save', () => {
+  it('the entry is not changed, the copied photos are thrown away, and the screen goes back once', async () => {
+    const Add = require('../../app/add').default as () => React.JSX.Element;
+    const e = E('b1', '2026-10-10', 'se.turnover', 10000);
+    store.replaceAllData(book([B('b1', 'Plumbing')], [e]));
+    mockParams = { id: e.id };
+    let finish!: (names: string[]) => void;
+    mockKeep.next = new Promise(r => { finish = r; });
+    await render(<Add />);
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Choose a photo' })); });
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Save changes' })); });
+    await fireEvent.press(screen.getByText('Cancel'));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(['copied.jpg']); await new Promise(r => setTimeout(r, 0)); });
+    expect(store.getData().entries[0].receipts).toBeUndefined();
+    expect(mockDiscarded).toEqual([['copied.jpg']]);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('QA M2: the app lock is not switched on if Pro ended while Face ID was up', () => {
+  it('a refund during Face ID: the lock stays off and the reason is given', async () => {
+    const lock = jest.requireActual('../lock.native') as typeof import('../lock.native');
+    const { NEEDS_PRO } = require('../pro-common') as typeof import('../pro-common');
+    mockSecrets.clear();
+    mockAuth.during = () => { mockPro = false; };
+    await expect(lock.setLock(true)).rejects.toThrow(NEEDS_PRO.lock);
+    expect(mockSecrets.get('applock')).toBeUndefined();
+    mockAuth.during = null;
+  });
+});

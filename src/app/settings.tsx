@@ -52,8 +52,10 @@ export default function Settings() {
       if (attempt(() => deleteEverything(), "Couldn't delete")) {
         clearFiles();
         tidyNow(); // the receipt photos go too (any that won't delete now go at the next tidy-up)
-        void setLock(false).catch(() => undefined);
+        // QA M8: the privacy page promises the wipe turns the app lock off, so a lock that stays on is said, never hidden.
+        const lockOff = await setLock(false).then(() => true, () => false);
         router.replace('/welcome');
+        if (!lockOff) notify("The app lock is still on", "Everything else was deleted, but the app lock couldn't be turned off just now. Once you've set up again, turn it off in Settings.");
       }
     }
   };

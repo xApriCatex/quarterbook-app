@@ -5,12 +5,14 @@ import { AccessibilityInfo, View } from 'react-native';
 
 import { notify } from '@/components/confirm';
 import { Body, Button, Card, H2, Muted, Screen } from '@/components/ui';
-import { buy, FREE_FOREVER, PRO_FEATURES, restore, usePro } from '@/lib/pro';
+import { buy, FREE_FOREVER, loadPrice, PRO_FEATURES, restore, usePro } from '@/lib/pro';
 
 export default function Pro() {
   const p = usePro();
   // VoiceOver hears a purchase problem as soon as it appears (rule 41l).
   useEffect(() => { if (p.error) AccessibilityInfo.announceForAccessibility(p.error); }, [p.error]);
+  // QA M1: the offer shows the App Store's price as it is now, not as it was when the app opened.
+  useEffect(() => { void loadPrice(); }, []);
 
   const onRestore = async () => {
     const r = await restore();

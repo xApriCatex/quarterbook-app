@@ -210,7 +210,7 @@ describe('HMRC categories', () => {
   });
   test('UK property (SA105) maps to the boxes and MTD fields', () => {
     expect(map('property')).toEqual([
-      'in 20 income.periodAmount', 'in 20 income.otherIncome', 'out 24 expenses.premisesRunningCosts', 'out 25 expenses.repairsAndMaintenance',
+      'in 20 income.periodAmount', 'in 20 income.otherIncome', 'in 22 income.premiumsOfLeaseGrant', 'in 23 income.reversePremiums', 'out 24 expenses.premisesRunningCosts', 'out 25 expenses.repairsAndMaintenance',
       'out 44 expenses.residentialFinancialCost', 'out 26 expenses.financialCosts', 'out 27 expenses.professionalFees',
       'out 28 expenses.costOfServices', 'out 29 expenses.travelCosts', 'out 29 expenses.other',
     ]);

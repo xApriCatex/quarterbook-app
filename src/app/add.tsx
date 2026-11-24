@@ -1,7 +1,7 @@
 // Add or change one entry. Amount first on a big number pad; everything else has a sensible default or is remembered.
 // A repeat item is three taps: a recent item, the amount, Save.
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -63,6 +63,9 @@ function Add() {
   const [kept, setKept] = useState<string[]>(editing?.receipts ?? []);
   const [picked, setPicked] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  // QA H7: the screen was left (Cancel, or swiped away) while a save was copying photos: that save is dropped, not finished.
+  const left = useRef(false);
+  useEffect(() => { left.current = false; return () => { left.current = true; }; }, []);
   const [viewing, setViewing] = useState<{ uri: string; number: number } | null>(null);
   const { pro } = usePro();
   const photoCount = kept.length + picked.length;
@@ -103,6 +106,7 @@ function Add() {
     let names: string[] = [];
     try {
       try { names = await keepReceipts(picked); } catch (err) { notify("Couldn't save", (err as Error).message); return; }
+      if (left.current) { discardReceipts(names); return; }
       let e: Entry | undefined;
       const receipts = [...kept, ...names];
       if (!attempt(() => { e = saveEntry({ businessId: biz.id, flow, amount: pence, date, category: chosen, title: title.trim(), note: note.trim(), receipts }, editing?.id); }) || !e) {
@@ -180,7 +184,7 @@ function Add() {
   return (
     <SafeAreaView style={st.screen} edges={['top', 'left', 'right', 'bottom']}>
       <View style={st.head}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={12}><Text style={st.headLink}>Cancel</Text></Pressable>
+        <Pressable onPress={() => { left.current = true; router.back(); }} accessibilityRole="button" hitSlop={12}><Text style={st.headLink}>Cancel</Text></Pressable>
         {big ? <View style={{ flex: 1 }} /> : <Text style={st.headTitle} maxFontSizeMultiplier={HEADING_MAX}>{editing ? 'Change entry' : 'New entry'}</Text>}
         {editing ? (
           <Pressable onPress={del} accessibilityRole="button" accessibilityLabel="Delete entry" hitSlop={12}><Text style={[st.headLink, { color: c.danger }]}>Delete</Text></Pressable>

@@ -7,9 +7,10 @@ type Pro = typeof import('../pro.native');
 
 const mockSecrets = new Map<string, string>();
 let mockKeychain: 'ok' | 'broken' = 'ok';
+let mockWritesRefused = false; // reads work, every write is refused
 jest.mock('../secret', () => ({
   readSecret: async (k: string) => (mockKeychain === 'broken' ? undefined : (mockSecrets.get(k) ?? null)),
-  writeSecret: async (k: string, v: string) => { if (mockKeychain === 'broken') return false; mockSecrets.set(k, v); return true; },
+  writeSecret: async (k: string, v: string) => { if (mockKeychain === 'broken' || mockWritesRefused) return false; mockSecrets.set(k, v); return true; },
 }));
 
 type P = { productId: string; purchaseState?: string };
@@ -69,6 +70,7 @@ const PRO: P = { productId: 'quarterbook.pro', purchaseState: 'purchased' };
 beforeEach(() => {
   mockSecrets.clear();
   mockKeychain = 'ok';
+  mockWritesRefused = false;
   Object.assign(kit, { owned: [], checkFails: false, connects: true, buyThrows: null, products: [{ id: 'quarterbook.pro', displayPrice: '£19.99' }],
     errorListenerThrows: false, purchaseListeners: 0, finished: 0, sheets: 0, onPurchase: null, onError: null });
   foreground = 'active';
@@ -287,5 +289,77 @@ describe('the browser preview (pro.ts, secret.ts)', () => {
     expect(await secret.readSecret('applock')).toBeUndefined();
     expect(await secret.writeSecret('applock', '1')).toBe(false);
     g.localStorage = before;
+  });
+});
+
+describe('QA sweep 2026-11-24: purchase answers that arrive late or fail to save', () => {
+  const hold = () => {
+    let release: ((v: P[]) => void) | undefined;
+    const real = mockIap.getAvailablePurchases;
+    mockIap.getAvailablePurchases = () => new Promise<P[]>(r => { release = r; });
+    return { release: (v: P[]) => release!(v), started: () => !!release, restore: () => { mockIap.getAvailablePurchases = real; } };
+  };
+  it('H3: a purchase the keychain refused to remember is written again at the next check, even one that cannot reach Apple', async () => {
+    const pro = load();
+    await pro.startPro();
+    mockWritesRefused = true;
+    kit.owned = [PRO];
+    await kit.onPurchase!(PRO);
+    await tick();
+    expect(pro.isPro()).toBe(true);
+    expect(mockSecrets.get('pro')).toBeUndefined();
+    mockWritesRefused = false;
+    kit.checkFails = true; // offline: this check can't confirm anything itself
+    await pro.refresh();
+    await tick();
+    expect(mockSecrets.get('pro')).toBe('1');
+  });
+  it('H4: an older "owned" answer that arrives after a newer refund does not turn Pro back on', async () => {
+    mockSecrets.set('pro', '1');
+    kit.owned = [PRO];
+    const pro = load();
+    await pro.startPro();
+    expect(pro.isPro()).toBe(true);
+    const h = hold();
+    const older = pro.refresh();
+    for (let i = 0; i < 10 && !h.started(); i++) await tick();
+    expect(h.started()).toBe(true);
+    h.restore();
+    kit.owned = []; // refunded
+    await pro.refresh();
+    expect(pro.isPro()).toBe(false);
+    h.release([PRO]);
+    await older;
+    await tick();
+    expect(pro.isPro()).toBe(false);
+    expect(mockSecrets.get('pro')).toBe('0');
+  });
+  it('H5: Restore that finds no purchase also turns off a Pro this account no longer owns, so screen and message agree', async () => {
+    mockSecrets.set('pro', '1');
+    kit.owned = [PRO];
+    const pro = load();
+    await pro.startPro();
+    expect(pro.isPro()).toBe(true);
+    kit.owned = [];
+    expect(await pro.restore()).toBe('none');
+    expect(pro.isPro()).toBe(false);
+    await tick();
+    expect(mockSecrets.get('pro')).toBe('0');
+  });
+  it('M1: the price is asked again when the app comes back to the front, and an old price stays only while there is no answer', async () => {
+    const pro = load();
+    await pro.startPro();
+    expect(pro._state().price).toBe('£19.99');
+    kit.products = [{ id: 'quarterbook.pro', displayPrice: '£24.99' }];
+    appState.forEach(h => h('active'));
+    for (let i = 0; i < 5; i++) await tick();
+    expect(pro._state().price).toBe('£24.99');
+    kit.products = 'throws';
+    await pro.loadPrice();
+    expect(pro._state().price).toBe('£24.99');
+    kit.products = [];
+    await pro.loadPrice();
+    expect(pro._state().price).toBeNull();
+    expect(pro._state().product).toBe('failed');
   });
 });

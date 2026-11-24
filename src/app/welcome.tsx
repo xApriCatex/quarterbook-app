@@ -29,7 +29,10 @@ function Welcome() {
   const finish = () => {
     if (!name.trim() && !d.businesses.length) return;
     const ok = attempt(() => {
-      if (name.trim()) saveBusiness({ name: name.trim(), kind });
+      if (name.trim()) {
+        saveBusiness({ name: name.trim(), kind });
+        setName(''); // QA M9: saved; if the next step fails, a retry carries on with it instead of adding it twice
+      }
       setSetting('onboarded', true);
     });
     if (ok) router.replace('/');
