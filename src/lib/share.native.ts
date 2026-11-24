@@ -32,7 +32,7 @@ function retry() {
     lastRunChecked = true;
     try { fromLastRun = owed().exists; } catch {}
   }
-  if (clearPending || fromLastRun) clearFiles();
+  if (clearPending || fromLastRun) clearCache(); // finishing an old clean-up is not a new Delete everything
   else { for (const f of [...stuck.values()]) remove(f); noteOwed(); }
 }
 
@@ -86,6 +86,10 @@ export const wipeCount = () => wipes;
 
 export function clearFiles() {
   wipes++;
+  clearCache();
+}
+
+function clearCache() {
   // Noted before anything is deleted, so an app closed halfway through still finishes at the next launch.
   try { if (!owed().exists) owed().create(); } catch {}
   let files: Removable[] = [];

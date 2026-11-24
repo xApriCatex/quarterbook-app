@@ -368,12 +368,13 @@ describe('QA re-read R7: a delete or restore never acts on a book that changed m
 
 describe('QA re-read R8: dates near midnight and across time zones', () => {
   it('an entry dated tomorrow here (saved a time zone ahead) can still be edited when its date is kept', () => {
-    const e = E('b1', addDays(mockDay, 1), 'se.turnover', 10000);
+    const day = today(); // the store's own clock
+    const e = E('b1', addDays(day, 1), 'se.turnover', 10000);
     store.replaceAllData(book([B('b1', 'Plumbing')], [e]));
     const { id: _id, createdAt: _c, updatedAt: _u, ...input } = e;
     expect(() => store.saveEntry({ ...input, title: 'Changed' }, e.id)).not.toThrow();
     expect(store.getData().entries[0].title).toBe('Changed');
-    expect(() => store.saveEntry({ ...input, date: addDays(mockDay, 2) }, e.id)).toThrow(store.futureDate(addDays(mockDay, 2), mockDay));
+    expect(() => store.saveEntry({ ...input, date: addDays(day, 2) }, e.id)).toThrow(store.futureDate(addDays(day, 2), day));
   });
   it('a backup with a record dated one day ahead (made in a later time zone) restores; two days ahead is refused', () => {
     const { readBackup, toBackup } = require('../backup') as typeof import('../backup');
