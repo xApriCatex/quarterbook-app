@@ -4,6 +4,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { Business, Data, Entry, Trip } from '../model';
+import { JPG, PNG } from './fixtures/photos';
 
 jest.mock('../db', () => jest.requireActual('../db.ts')); // the browser preview's storage, on a plain object below
 jest.mock('../receipts', () => jest.requireActual('../receipts.ts')); // photos in the same plain object
@@ -58,8 +59,6 @@ const E = (id: string, businessId: string, extra: Partial<Entry> = {}): Entry =>
 const T = (id: string, businessId: string, tenths: number, date = '2026-06-02'): Trip => ({
   id, businessId, date, tenths, vehicle: 'car', purpose: 'Client visit', createdAt: 1, updatedAt: 1,
 });
-const JPG = '/9j/4AAQSkZJRgABAQAAAQ==';
-const PNG = 'iVBORw0KGgoAAAANSUhEUg==';
 const one: Data = { businesses: [B('b1', 'Plumbing')], entries: [], trips: [], settings: SETTINGS };
 const input = (extra: Partial<Entry> = {}) => ({ businessId: 'b1', flow: 'out' as const, amount: 500, date: '2026-07-01', category: 'se.travel', title: 'Fuel', note: '', ...extra });
 

@@ -36,10 +36,38 @@ function keepOnly(e: Entry, photos: Photos): Entry {
   return kept.length ? { ...e, receipts: kept } : withoutReceipts(e);
 }
 
-/** A photo's base64 really is a JPEG or PNG picture of the kind its name says (checked by its first bytes). */
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+/** The bytes of a piece of base64 whose length is a multiple of 4. */
+function bytesOf(b64: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 3 < b64.length; i += 4) {
+    const [a, b, c, d] = [0, 1, 2, 3].map(j => (b64[i + j] === '=' ? 0 : B64.indexOf(b64[i + j])));
+    const v = (a << 18) | (b << 12) | (c << 6) | d;
+    out.push((v >> 16) & 255);
+    if (b64[i + 2] !== '=') out.push((v >> 8) & 255);
+    if (b64[i + 3] !== '=') out.push(v & 255);
+  }
+  return out;
+}
+const PNG_START = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]; // signature, IHDR
+const PNG_END = [0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]; // the IEND chunk every whole PNG ends with
+const startsWith = (b: number[], want: number[]) => want.every((x, i) => b[i] === x);
+
+/**
+ * A photo's base64 really is a whole JPEG or PNG picture of the kind its name says: its opening marker, a size no real picture
+ * is below, and the end marker a picture cut short has lost (QA C2: a file kept only `/9j/AAAA`, the first bytes of a JPEG).
+ */
 export function isPhotoData(name: string, data: unknown): boolean {
   if (typeof data !== 'string' || data.length < 8 || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return false;
-  return name.endsWith('.png') ? data.startsWith('iVBORw') : data.startsWith('/9j/');
+  const size = (data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+  const head = bytesOf(data.slice(0, 24));
+  const tail = bytesOf(data.slice(-44)); // the last 31 to 33 bytes
+  if (name.endsWith('.png')) {
+    return size >= 67 && startsWith(head, PNG_START) && startsWith(tail.slice(-PNG_END.length), PNG_END);
+  }
+  if (size < 100 || !startsWith(head, [0xff, 0xd8, 0xff]) || head[3] < 0xc0 || head[3] === 0xff) return false;
+  // A JPEG ends at FF D9; a few bytes of filler after it are allowed, a missing end is not.
+  return tail.some((x, i) => x === 0xff && tail[i + 1] === 0xd9);
 }
 
 /**
@@ -50,13 +78,18 @@ export function readBackup(text: string, todayDate: string = today()): { data: D
   let o: Record<string, unknown>;
   try { o = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error(NOT_OURS); }
   if (!o || typeof o !== 'object' || o.format !== FORMAT || !Array.isArray(o.entries) || !Array.isArray(o.businesses)) throw new Error(NOT_OURS);
-  if (typeof o.version === 'number' && o.version > VERSION) {
+  if (typeof o.version === 'number' && Number.isInteger(o.version) && o.version > VERSION) {
     throw new Error('That backup was made by a newer Quarterbook. Update the app, then restore it. Nothing was changed.');
   }
+  // QA C3: only the two formats this app writes, exactly (a version "3" written as text is not version 3, nor version 2).
+  if (o.version !== 1 && o.version !== VERSION) throw new Error(NOT_OURS);
   const { data: checked, bad } = checkData(o);
+  // Version 2 always holds its mileage log and its photos section, even when empty: one missing is a damaged file, and
+  // restoring it would replace the trips on this phone with none.
+  const noTrips = o.version === VERSION && !Array.isArray(o.trips);
   // A photos section that isn't a list of photos at all means the file itself is damaged.
   const raw = (o.photos && typeof o.photos === 'object' && !Array.isArray(o.photos) ? o.photos : {}) as Record<string, unknown>;
-  const broken = o.photos !== undefined && raw !== o.photos;
+  const broken = (o.photos !== undefined || o.version === VERSION) && raw !== o.photos;
   // Rule 43n: a photo the file names but doesn't hold whole (missing, or not a JPEG/PNG picture) refuses the whole file
   // with a count, like a damaged record: a backup made by this app never names a photo it doesn't hold.
   const photos: Photos = {};
@@ -67,9 +100,10 @@ export function readBackup(text: string, todayDate: string = today()): { data: D
       else lost++;
     }
   }
-  if (bad || broken || lost) {
+  if (bad || broken || lost || noTrips) {
     const parts = [
       bad ? `${bad} ${bad === 1 ? 'record' : 'records'} in it can't be read` : '',
+      noTrips ? 'its mileage log is missing' : '',
       broken ? 'its receipt photos are damaged' : '',
       lost ? `${lost} receipt ${lost === 1 ? "photo in it can't" : "photos in it can't"} be read` : '',
     ].filter(Boolean);

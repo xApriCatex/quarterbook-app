@@ -4,6 +4,7 @@ import { allEntries } from '../csv';
 import { claimFor, fmtMiles, mileageEntries, milesToTenths, tripClaims } from '../mileage';
 import type { Business, Data, Entry, Trip } from '../model';
 import { esc, yearEndHtml, yearEndName } from '../yearend';
+import { JPG, PNG } from './fixtures/photos';
 
 const B = (id: string, name: string, kind: Business['kind'] = 'self'): Business => ({ id, name, kind, archived: false, sort: 0, createdAt: 1 });
 let seq = 0;
@@ -104,8 +105,6 @@ describe('mileage at HMRC simplified-expenses rates', () => {
   });
 });
 
-const JPG = '/9j/4AAQSkZJRgABAQAAAQ==';
-const PNG = 'iVBORw0KGgoAAAANSUhEUg==';
 const E = (id: string, extra: Partial<Entry> = {}): Entry => ({
   id, businessId: 'b1', flow: 'out', amount: 1200, date: '2026-06-01', category: 'se.travel', title: 'Parts', note: '', createdAt: 1, updatedAt: 1, ...extra,
 });
@@ -170,6 +169,25 @@ describe('backup version 2', () => {
     const o = JSON.parse(toBackup(book({ trips: [T('b1', 5)] })));
     expect(() => readBackup(JSON.stringify({ ...o, trips: [{ ...o.trips[0], tenths: -1 }] }), TODAY)).toThrow("can't be read");
     expect(() => readBackup(JSON.stringify({ ...o, trips: [{ ...o.trips[0], date: '2027-01-01' }] }), TODAY)).toThrow('after today');
+  });
+  it('QA C2: a photo cut short (still starting like a JPEG or PNG) refuses the file, so it never replaces the good copy', () => {
+    const o = JSON.parse(toBackup(book({ entries: [E('e1', { receipts: ['abc123def.jpg', 'xyz789abc.png'] })] }), { 'abc123def.jpg': JPG, 'xyz789abc.png': PNG }));
+    for (const [name, cut] of [['abc123def.jpg', '/9j/AAAA'], ['abc123def.jpg', JPG.slice(0, 400)], ['xyz789abc.png', PNG.slice(0, 64)]]) {
+      const text = JSON.stringify({ ...o, photos: { ...o.photos, [name]: cut } });
+      expect(() => readBackup(text, TODAY)).toThrow("1 receipt photo in it can't be read");
+    }
+    expect(readBackup(JSON.stringify(o), TODAY).photos).toEqual({ 'abc123def.jpg': JPG, 'xyz789abc.png': PNG });
+  });
+  it('QA C3: a version 2 file missing its mileage log or photos section, or a version that is not exactly 1 or 2, is refused', () => {
+    const o = JSON.parse(toBackup(book({ trips: [T('b1', 5)] })));
+    const noTrips = { ...o, trips: undefined }; // JSON leaves an undefined field out, as if deleted
+    expect(() => readBackup(JSON.stringify(noTrips), TODAY)).toThrow('its mileage log is missing');
+    const noPhotos = { ...o, photos: undefined };
+    expect(() => readBackup(JSON.stringify(noPhotos), TODAY)).toThrow('its receipt photos are damaged');
+    for (const version of ['3', '2', 2.5, undefined, null]) {
+      expect(() => readBackup(JSON.stringify({ ...o, version }), TODAY)).toThrow("isn't a Quarterbook backup");
+    }
+    expect(readBackup(JSON.stringify(o), TODAY).data.trips).toHaveLength(1);
   });
   it('a version 1 file (made before Pro) restores with an empty mileage log', () => {
     expect(readBackup(toBackup(book()), TODAY).data.trips).toEqual([]);
