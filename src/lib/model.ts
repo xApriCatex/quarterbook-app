@@ -1,5 +1,5 @@
 // The records and the rules that turn them into totals. Pure functions only, so they can be tested on Windows.
-import { type BusinessKind, category, type Flow } from './categories';
+import { type BusinessKind, type Category, category, type Flow } from './categories';
 import { mileageEntries } from './mileage';
 import { addDays, exportYear, quarterOf, quarters, taxYearOf, taxYearRange } from './taxyear';
 
@@ -85,6 +85,7 @@ export function financeCostAllowedPct(taxYear: number): number {
 export function totals(entries: Entry[], from: string, to: string, businessId?: string | string[]): Totals {
   const t: Totals = { in: 0, out: 0, disallowed: 0, credit: 0, creditAllowed: 0, profit: 0, byCategory: {}, count: 0 };
   const ids = businessId === undefined ? null : new Set(Array.isArray(businessId) ? businessId : [businessId]);
+  const homesInterest = new Map<number, number>(); // per tax year: split once on the year's total, so 1p entries don't round away
   for (const e of entries) {
     if (e.date < from || e.date > to || (ids && !ids.has(e.businessId))) continue;
     t.count++;
@@ -92,15 +93,28 @@ export function totals(entries: Entry[], from: string, to: string, businessId?: 
     if (e.flow === 'in') t.in += e.amount;
     else if (category(e.category)?.disallowable) t.disallowed += e.amount;
     else if (category(e.category)?.credit) {
-      const pct = financeCostAllowedPct(taxYearOf(e.date));
-      const allowed = pct ? Math.round((e.amount * pct) / 100) : 0;
-      t.out += allowed;
-      t.creditAllowed += allowed;
-      t.credit += e.amount - allowed;
+      const y = taxYearOf(e.date);
+      homesInterest.set(y, (homesInterest.get(y) ?? 0) + e.amount);
     } else t.out += e.amount;
+  }
+  for (const [y, paid] of homesInterest) {
+    const allowed = Math.round((paid * financeCostAllowedPct(y)) / 100);
+    t.out += allowed;
+    t.creditAllowed += allowed;
+    t.credit += paid - allowed;
   }
   t.profit = t.in - t.out;
   return t;
+}
+
+/**
+ * The figure for a category's own HMRC box. Homes' mortgage interest shows only the tax-reduction part (box 44); the part its
+ * tax year still allowed as a cost joins the other loan interest in box 26, so each box has one figure (re-read of QA C4).
+ */
+export function boxAmount(c: Category, t: Totals): number {
+  if (c.credit) return t.credit;
+  const own = t.byCategory[c.code] ?? 0;
+  return c.code === 'pr.finance' ? own + t.creditAllowed : own;
 }
 
 /**

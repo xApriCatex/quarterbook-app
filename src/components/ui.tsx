@@ -69,15 +69,14 @@ type BtnProps = { label: string; onPress: () => void; kind?: 'primary' | 'quiet'
 export function Button({ label, onPress, kind = 'primary', big, hint, disabled }: BtnProps) {
   const st = useSt();
   const c = useC();
-  const last = useRef(0);
+  const last = useRef(-Infinity);
   return (
     <Pressable
       onPress={() => {
         // One action per tap burst: a double tap on Save must not make two records.
-        const now = Date.now();
-        const gap = now - last.current;
-        // QA M6: a clock moved back makes the gap negative; that is a later tap, never a double tap.
-        if (disabled || (gap >= 0 && gap < 450)) return; // a double tap is under ~350 ms
+        // QA M6: timed by the steady clock since the app started, which never moves when the phone's clock is changed.
+        const now = performance.now();
+        if (disabled || now - last.current < 450) return; // a double tap is under ~350 ms
         last.current = now;
         tap(); onPress();
       }}

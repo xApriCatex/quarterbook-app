@@ -75,6 +75,14 @@ const { categoriesFor } = require('../categories') as typeof import('../categori
 const { tripClaims } = require('../mileage') as typeof import('../mileage');
 const { addDays, today } = require('../taxyear') as typeof import('../taxyear');
 const { Button } = require('../../components/ui') as typeof import('../../components/ui');
+// The screens load once here, outside any one test's time limit (a whole screen is slow to load on a busy PC).
+const Export = require('../../app/(tabs)/export').default as () => React.JSX.Element;
+const Settings = require('../../app/settings').default as () => React.JSX.Element;
+const Welcome = require('../../app/welcome').default as () => React.JSX.Element;
+const Mileage = require('../../app/mileage').default as () => React.JSX.Element;
+const Businesses = require('../../app/businesses').default as () => React.JSX.Element;
+const Home = require('../../app/(tabs)/index').default as () => React.JSX.Element;
+const Add = require('../../app/add').default as () => React.JSX.Element;
 
 const SETTINGS = { onboarded: true, setAsidePct: 25, haptics: false, lastBusinessId: null, packsShared: 0 };
 const B = (id: string, name: string, kind: Business['kind'] = 'self'): Business => ({ id, name, kind, archived: false, sort: Number(id.slice(1)), createdAt: 1 });
@@ -107,7 +115,7 @@ beforeEach(() => {
     buttons?.find(b => b.style === 'destructive')?.onPress?.();
   });
   // Each tap is a second later than the last, so the double-tap guard never swallows a test's taps.
-  jest.spyOn(Date, 'now').mockImplementation(() => (clock += 1000));
+  jest.spyOn(performance, 'now').mockImplementation(() => (clock += 1000));
   store.replaceAllData(book([B('b1', 'Plumbing')]));
 });
 afterEach(() => jest.restoreAllMocks());
@@ -121,7 +129,22 @@ describe('QA C4: homes\' mortgage interest follows the rules of its own tax year
     expect(t.creditAllowed).toBe(10000);
     const pack = quarterPack(book([B('p1', 'Flat 2', 'property')], es), [B('p1', 'Flat 2', 'property')], 2019);
     expect(pack).toContain('Mortgage interest (homes),44,expenses.residentialFinancialCost,300.00,300.00');
-    expect(pack).toContain('Mortgage interest (homes): the part still allowed as a cost in 2019-20 (25%),26,expenses.financialCosts,100.00,100.00');
+    expect(pack).toContain('Loan interest (non-residential) (includes the 25% of mortgage interest (homes) still allowed in 2019-20),26,expenses.financialCosts,100.00,100.00');
+  });
+  it('box 26 has one figure: the other loan interest plus the allowed part of homes" interest, in the pack and the PDF', () => {
+    const { yearEndHtml } = require('../yearend') as typeof import('../yearend');
+    const flat = B('p1', 'Flat 2', 'property');
+    const es = [E('p1', '2019-06-01', 'pr.rent', 100000), E('p1', '2019-06-02', 'pr.mortgage', 40000, 'out'), E('p1', '2019-06-03', 'pr.finance', 5000, 'out')];
+    const pack = quarterPack(book([flat], es), [flat], 2019);
+    expect(pack.split(/\r?\n/).filter(l => /,26,/.test(l))).toHaveLength(1);
+    expect(pack).toMatch(/,26,expenses\.financialCosts,150\.00,150\.00/);
+    const html = yearEndHtml(book([flat], es), [flat], 2019, '2026-11-24');
+    expect(html).toMatch(/Mortgage interest \(homes\)[^<]*<\/td><td>44<\/td><td>£300\.00/);
+    expect(html).toMatch(/Loan interest \(non-residential\)[^<]*<\/td><td>26<\/td><td>£150\.00/);
+  });
+  it('the allowed share is worked out on the year total, so many small payments are not rounded away', () => {
+    const es = [1, 2, 3, 4].map(i => E('p1', `2019-06-0${i}`, 'pr.mortgage', 1, 'out'));
+    expect(totals(es, '2019-04-06', '2020-04-05').creditAllowed).toBe(1);
   });
   it('from 2020-21 none of it is taken off profit, as before', () => {
     const t = totals([E('p1', '2026-06-01', 'pr.rent', 100000), E('p1', '2026-06-02', 'pr.mortgage', 40000, 'out')], '2026-04-06', '2027-04-05');
@@ -175,12 +198,16 @@ describe('QA M6: a clock moved back doesn\'t make a button ignore taps', () => {
   it('a tap after the clock went back a day still works, and a real double tap is still one', async () => {
     const onPress = jest.fn();
     await render(<Button label="Share quarter pack" onPress={onPress} />);
-    let now = 1_900_000_000_000;
-    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    let wall = 1_900_000_000_000;
+    let steady = 5_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => wall);
+    jest.spyOn(performance, 'now').mockImplementation(() => steady);
     await fireEvent.press(screen.getByRole('button', { name: 'Share quarter pack' }));
-    now -= 86_400_000; // the phone's clock set back a day
+    wall -= 86_400_000; // the phone's clock set back a day, a second later
+    steady += 1000;
     await fireEvent.press(screen.getByRole('button', { name: 'Share quarter pack' }));
-    now += 100; // a double tap
+    wall -= 3_600_000; // the clock corrected again between two taps of a double tap
+    steady += 100;
     await fireEvent.press(screen.getByRole('button', { name: 'Share quarter pack' }));
     expect(onPress).toHaveBeenCalledTimes(2);
   });
@@ -188,19 +215,17 @@ describe('QA M6: a clock moved back doesn\'t make a button ignore taps', () => {
 
 describe('QA M7: an Export screen left open follows the day until a year is picked', () => {
   it('on 8 May the untouched screen moves on to the new tax year', async () => {
-    const Export = require('../../app/(tabs)/export').default as () => React.JSX.Element;
     store.replaceAllData(book([B('b1', 'Plumbing')], [E('b1', '2026-06-01', 'se.turnover', 10000)]));
     mockDay = '2027-05-07';
     await render(<Export />);
     expect(screen.getByRole('radio', { name: '2026-27', checked: true })).toBeTruthy();
     await act(async () => { mockDay = '2027-05-08'; mockDayWatchers.forEach(l => l()); });
     expect(screen.getByRole('radio', { name: '2027-28', checked: true })).toBeTruthy();
-  }, 30000); // the first render of a whole screen is slow on a busy PC
+  });
 });
 
 describe('QA M8: Delete everything says so when the app lock could not be turned off', () => {
   it('the book is wiped, and a lock still on is told, not hidden', async () => {
-    const Settings = require('../../app/settings').default as () => React.JSX.Element;
     mockSetLock.mockImplementation(async () => { throw new Error('keychain refused'); });
     await render(<Settings />);
     await act(async () => { fireEvent.press(screen.getByText('Delete everything')); });
@@ -213,7 +238,6 @@ describe('QA M8: Delete everything says so when the app lock could not be turned
 
 describe('QA M9: a first-run setup that failed halfway finishes on the retry', () => {
   it('the source was saved but the next step was refused: the retry carries on with it, never adds it twice', async () => {
-    const Welcome = require('../../app/welcome').default as () => React.JSX.Element;
     store.replaceAllData({ ...book([]), settings: { ...SETTINGS, onboarded: false } });
     await render(<Welcome />);
     await fireEvent.press(screen.getByRole('button', { name: 'Get started' }));
@@ -233,7 +257,6 @@ describe('QA M9: a first-run setup that failed halfway finishes on the retry', (
 
 describe('QA M10: a trip delete that failed keeps the changes being typed into it', () => {
   it('the error shows, the trip stays, and the editor keeps the new purpose', async () => {
-    const Mileage = require('../../app/mileage').default as () => React.JSX.Element;
     store.replaceAllData(book([B('b1', 'Plumbing')], [], [T('t1', 'b1', 120, '2026-06-02')]));
     await render(<Mileage />);
     await fireEvent.press(screen.getByRole('button', { name: 'Change' }));
@@ -250,7 +273,6 @@ describe('QA M10: a trip delete that failed keeps the changes being typed into i
 
 describe('QA L1: a blank new name can\'t look saved', () => {
   it('with the name cleared, the button says to type one and does nothing; the editor stays open', async () => {
-    const Businesses = require('../../app/businesses').default as () => React.JSX.Element;
     await render(<Businesses />);
     await fireEvent.press(screen.getByRole('button', { name: 'Rename' }));
     await fireEvent.changeText(screen.getByLabelText('New name for Plumbing'), '  ');
@@ -262,7 +284,6 @@ describe('QA L1: a blank new name can\'t look saved', () => {
 
 describe('QA L2: the Quarter line shows the quarter\'s profit, as the store listing says', () => {
   it('£100 in and £30 out this quarter shows a £70 profit', async () => {
-    const Home = require('../../app/(tabs)/index').default as () => React.JSX.Element;
     store.replaceAllData(book([B('b1', 'Plumbing')], [E('b1', '2026-10-10', 'se.turnover', 10000), E('b1', '2026-10-11', 'se.travel', 3000, 'out')]));
     await render(<Home />);
     expect(screen.getByText(/This quarter: \+£100\.00 in, −£30\.00 out, profit £70\.00/)).toBeTruthy();
@@ -271,7 +292,6 @@ describe('QA L2: the Quarter line shows the quarter\'s profit, as the store list
 
 describe('QA H7: Cancel while a save is copying photos drops that save', () => {
   it('the entry is not changed, the copied photos are thrown away, and the screen goes back once', async () => {
-    const Add = require('../../app/add').default as () => React.JSX.Element;
     const e = E('b1', '2026-10-10', 'se.turnover', 10000);
     store.replaceAllData(book([B('b1', 'Plumbing')], [e]));
     mockParams = { id: e.id };

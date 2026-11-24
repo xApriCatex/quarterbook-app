@@ -4,7 +4,7 @@
 import { CATEGORIES, category, KIND_NAME } from './categories';
 import { tripClaims, fmtMiles, VEHICLE_NAME } from './mileage';
 import { fmtMoney } from './money';
-import { type Business, type Data, financeCostAllowedPct, ledger, totals } from './model';
+import { boxAmount, type Business, type Data, financeCostAllowedPct, ledger, totals } from './model';
 import { fmtDate, taxYearLabel, taxYearRange } from './taxyear';
 
 export const esc = (s: string) =>
@@ -20,7 +20,8 @@ export function yearEndName(bs: Business[], taxYear: number): string {
 /** Homes' mortgage interest: wholly a tax reduction from 2020-21, partly still a cost in the years before (QA C4). */
 const creditNote = (taxYear: number) => {
   const pct = financeCostAllowedPct(taxYear);
-  return pct === 0 ? ' (tax reduction, not an expense)' : pct === 100 ? ' (an allowable cost this tax year)' : ` (${pct}% an allowable cost this tax year, the rest a tax reduction)`;
+  return pct === 0 ? ' (tax reduction, not an expense)' : pct === 100 ? ' (all of it an allowable cost this tax year, in box 26)'
+    : ` (the ${100 - pct}% that earns the tax reduction; the other ${pct}% is an allowable cost, in box 26)`;
 };
 
 export function yearEndHtml(d: Data, bs: Business[], taxYear: number, madeOn: string): string {
@@ -31,14 +32,16 @@ export function yearEndHtml(d: Data, bs: Business[], taxYear: number, madeOn: st
   const all = ledger(d);
   const t = totals(all, start, end, ids);
   const title = b.kind === 'property' ? 'UK property business' : b.name;
-  const cats = CATEGORIES.filter(c => c.kind === b.kind && (t.byCategory[c.code] ?? 0) > 0);
+  const pct = financeCostAllowedPct(taxYear);
+  const cats = CATEGORIES.filter(c => c.kind === b.kind && ((t.byCategory[c.code] ?? 0) > 0 || (c.code === 'pr.finance' && t.creditAllowed > 0)));
   const row = (cells: string[], cls = '') => `<tr${cls ? ` class="${cls}"` : ''}>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
 
   const catRows = cats.map(c => row([
     c.flow === 'in' ? 'In' : 'Out',
-    esc(c.name) + (c.disallowable ? ' (not allowed against tax)' : c.credit ? creditNote(taxYear) : ''),
+    esc(c.name) + (c.disallowable ? ' (not allowed against tax)' : c.credit ? creditNote(taxYear)
+      : c.code === 'pr.finance' && pct ? ` (includes the ${pct}% of mortgage interest (homes) still allowed)` : ''),
     esc(c.box),
-    fmtMoney(t.byCategory[c.code] ?? 0),
+    fmtMoney(boxAmount(c, t)), // box 44 shows only the tax-reduction part; the allowed part is in box 26 (QA C4)
   ])).join('');
 
   const trips = (d.trips ?? []).filter(x => idSet.has(x.businessId) && x.date >= start && x.date <= end);

@@ -1,7 +1,7 @@
 // Spreadsheets out of the app. Both open in Excel and Numbers; plain numbers (no £) so they can be added up and imported.
 import { CATEGORIES, category, KIND_NAME } from './categories';
 import { plain } from './money';
-import { type Business, type Data, financeCostAllowedPct, ledger, quarterTotals, type Totals, totals } from './model';
+import { boxAmount, type Business, type Data, financeCostAllowedPct, ledger, quarterTotals, totals } from './model';
 import { fmtDate, quarterOf, taxYearLabel, taxYearOf, taxYearRange } from './taxyear';
 
 const cell = (v: unknown) => {
@@ -61,14 +61,12 @@ export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
   ];
   const pct = financeCostAllowedPct(taxYear);
   for (const c of cats) {
-    // Homes' mortgage interest: box 44 holds only the part its tax year no longer took off profit (QA C4).
-    const paid = (t: Totals) => (c.credit ? t.credit : t.byCategory[c.code] ?? 0);
-    out.push(line([c.flow === 'in' ? 'In' : 'Out', c.name + (c.disallowable ? ' (not allowed against tax)' : ''), c.box, c.mtd,
-      ...rows.flatMap(r => [plain(paid(r.quarter)), plain(paid(r.toDate))])]));
-    if (c.credit && pct) {
-      out.push(line(['Out', `${c.name}: the part still allowed as a cost in ${taxYearLabel(taxYear)} (${pct}%)`, '26', 'expenses.financialCosts',
-        ...rows.flatMap(r => [plain(r.quarter.creditAllowed), plain(r.toDate.creditAllowed)])]));
-    }
+    // Homes' mortgage interest: box 44 holds only the part its tax year no longer took off profit; the allowed part is in
+    // box 26 with the other loan interest, so a bridging tool reading one cell per box gets the whole figure (QA C4).
+    const note = c.disallowable ? ' (not allowed against tax)'
+      : c.code === 'pr.finance' && pct ? ` (includes the ${pct}% of mortgage interest (homes) still allowed in ${taxYearLabel(taxYear)})` : '';
+    out.push(line([c.flow === 'in' ? 'In' : 'Out', c.name + note, c.box, c.mtd,
+      ...rows.flatMap(r => [plain(boxAmount(c, r.quarter)), plain(boxAmount(c, r.toDate))])]));
     // HMRC wants the part it doesn't allow sent as well, in its own field: without it the whole amount would reduce the profit.
     if (c.disallowMtd) {
       out.push(line(['Out', `${c.name}: the part not allowed (all of it)`, c.disallowBox, c.disallowMtd,
