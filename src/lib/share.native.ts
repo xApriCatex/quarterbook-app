@@ -103,5 +103,8 @@ function clearCache() {
 export async function pickText(): Promise<string | null> {
   const r = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'public.json', '*/*'], copyToCacheDirectory: true });
   if (r.canceled || !r.assets?.[0]) return null;
-  return new File(r.assets[0].uri).textSync();
+  // Rule 43ce: a file that can't be read is refused in plain words, never the system's own error text.
+  try { return new File(r.assets[0].uri).textSync(); } catch { throw new Error(UNREADABLE); }
 }
+
+export const UNREADABLE = "Quarterbook couldn't read that file. Pick the backup file again, or save a fresh copy of it and pick that.";

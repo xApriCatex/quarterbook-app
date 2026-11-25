@@ -124,11 +124,14 @@ export function saveBusiness(b: Partial<Business> & { name: string; kind: Busine
   }
   const next: Business = existing
     ? { ...existing, ...b }
-    : { id: newId(), name: b.name, kind: b.kind, archived: false, sort: data.businesses.length, createdAt: Date.now() };
+    : { id: newId(), name: b.name, kind: b.kind, archived: false, sort: nextSort(), createdAt: Date.now() };
   store(() => db.put('business', next));
   commit({ businesses: [...data.businesses.filter(x => x.id !== next.id), next].sort((x, y) => x.sort - y.sort) });
   return next;
 }
+
+/** Rule 43dg: a new source goes after the last one, even when a restored book's order has gaps (never the count). */
+const nextSort = () => data.businesses.reduce((m, x) => Math.max(m, x.sort), -1) + 1;
 
 export const activeBusinesses = (d: Data) => d.businesses.filter(b => !b.archived);
 

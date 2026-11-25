@@ -186,6 +186,22 @@ export function recents(entries: Entry[], limit = 6, businessIds?: Set<string>):
   return out;
 }
 
+/**
+ * Rule 43cx: each source's name as a choice (chips), with (2), (3) added to a later source of the same name, so two
+ * sources a restored book named alike can be told apart. Counted over the whole book, so every screen labels them alike.
+ */
+export function choiceNames(bs: Business[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  const out = new Map<string, string>();
+  for (const b of bs) {
+    const key = b.name.trim().replace(/\s+/g, ' ').toLowerCase();
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    out.set(b.id, n > 1 ? `${b.name} (${n})` : b.name);
+  }
+  return out;
+}
+
 /** The category last used with this description for this kind of business ("Screwfix" -> repairs), if any. */
 export function rememberedCategory(entries: Entry[], businesses: Business[], title: string, businessId: string, flow: Flow): string | null {
   const t = title.trim().toLowerCase();

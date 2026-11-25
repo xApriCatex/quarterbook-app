@@ -455,7 +455,8 @@ describe('rule sweep 2026-11-25', () => {
     const { ErrorBoundary } = require('../../app/_layout') as { ErrorBoundary?: (p: { error: Error; retry: () => Promise<void> }) => React.JSX.Element };
     expect(ErrorBoundary).toBeDefined();
     const retry = jest.fn(async () => {});
-    await render(<ErrorBoundary!error={new Error('boom')} retry={retry} />);
+    const Boundary = ErrorBoundary!;
+    await render(<Boundary error={new Error("boom")} retry={retry} />);
     expect(screen.getByText('Something went wrong')).toBeTruthy();
     expect(screen.queryByText(/boom/)).toBeNull();
     await act(async () => { fireEvent.press(screen.getByText('Try again')); });
@@ -467,8 +468,8 @@ describe('rule sweep 2026-11-25', () => {
     store.replaceAllData(book(bs, bs.map(b => E(b.id, '2026-07-01', b.kind === 'property' ? 'pr.rent' : 'se.turnover', 1000))));
     await render(<Export />);
     for (const b of screen.getAllByText('Share quarter pack')) await act(async () => { fireEvent.press(b); });
-    expect(mockSharedNames).toHaveLength(5);
-    expect(new Set(mockSharedNames.map(n => n.toLowerCase())).size).toBe(5);
+    expect(mockSharedNames).toHaveLength(6);
+    expect(new Set(mockSharedNames.map(n => n.toLowerCase())).size).toBe(6);
     const { yearEndName } = require('../yearend') as typeof import('../yearend');
     const { packGroups } = require('../csv') as typeof import('../csv');
     const groups = packGroups(store.getData(), 2026);

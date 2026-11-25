@@ -21,7 +21,7 @@ export function EntryRow({ e, business, today, showBusiness }: { e: Entry; busin
   const sub = [fmtRelative(e.date, today), e.title ? cat : null, showBusiness ? business?.name : null].filter(Boolean).join(' · ');
   const amount = fmtSigned(e.amount, e.flow);
   return (
-    <Pressable onPress={() => openEntry(e.id)} style={({ pressed }) => [st.row, big && st.stacked, pressed && { opacity: 0.6 }]}
+    <Pressable onPress={() => openEntry(e.id)} style={({ pressed }) => [st.row, big && st.stacked, pressed && { backgroundColor: c.cardHigh }]}
       accessibilityRole="button" accessibilityLabel={`${e.title || cat}, ${sub}, ${e.flow === 'in' ? 'money in' : 'money out'} ${amount}`}
       accessibilityHint="Opens the entry to change or delete it">
       <View style={{ flexShrink: 1, gap: 2 }}>

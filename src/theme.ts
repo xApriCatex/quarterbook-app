@@ -9,7 +9,7 @@ export const LIGHT = {
   line: '#ded7c8',
   text: '#1e2125',
   muted: '#585d65', // 6.0:1 on bg
-  faint: '#8a8f96',
+  faint: '#686d74', // placeholders, on cards: 5.1:1 (rule 43da)
   accent: '#1f4d3f',
   accentText: '#f7f4ec',
   income: '#1b6448', // 6.3:1 on bg
@@ -25,7 +25,7 @@ export const DARK: typeof LIGHT = {
   line: '#30353a',
   text: '#ece8df',
   muted: '#a4a8ae',
-  faint: '#70757c',
+  faint: '#8b9097', // 5.2:1 on cards
   accent: '#2d6855',
   accentText: '#f2efe8',
   income: '#8fcfae',

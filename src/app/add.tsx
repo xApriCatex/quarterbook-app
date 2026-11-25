@@ -14,7 +14,7 @@ import { ReceiptViewer } from '@/components/receipt-viewer';
 import { Button, Chip, Chips, Field, HEADING_MAX, Muted, Segmented, tap, useBigText } from '@/components/ui';
 import { type Category, category, categoriesFor, defaultCategory, type Flow } from '@/lib/categories';
 import { fmtSigned, padDisplay, penceToText, press, textToPence } from '@/lib/money';
-import { type Entry, MAX_RECEIPTS, recents, rememberedCategory } from '@/lib/model';
+import { choiceNames, type Entry, MAX_RECEIPTS, recents, rememberedCategory } from '@/lib/model';
 import { NEEDS_PRO, usePro } from '@/lib/pro';
 import { discardReceipts, keepReceipts, pickReceipt, receiptUri, release } from '@/lib/receipts';
 import { activeBusinesses, removeEntry, saveEntry, setFlash, useData } from '@/lib/store';
@@ -85,6 +85,9 @@ function Add() {
   const biz = d.businesses.find(b => b.id === businessId) ?? businesses[0];
   const kind = biz?.kind ?? 'self';
   const suggestions = editing ? [] : recents(d.entries.filter(e => e.flow === flow), 6, new Set(businesses.map(b => b.id)));
+  const names = choiceNames(d.businesses);
+  // Rule 43cx: the same description saved for two sources shows which source each one fills in.
+  const twin = (s: (typeof suggestions)[number]) => suggestions.some(o => o !== s && o.title.toLowerCase() === s.title.toLowerCase());
 
   // The category shown: picked by hand, else remembered from the description, else the obvious one for money in.
   const remembered = rememberedCategory(d.entries, d.businesses, title, businessId, flow);
@@ -174,7 +177,7 @@ function Add() {
                 tap(); setCat(x.code); setCatChosen(true); setPicking(false);
                 if (saveAfterPick) void save(x.code);
               }}
-              style={({ pressed }) => [st.catRow, x.code === effective && st.catOn, pressed && { opacity: 0.7 }]}>
+              style={({ pressed }) => [st.catRow, x.code === effective && st.catOn, pressed && { backgroundColor: c.cardHigh }]}>
               <Text style={st.catName}>{x.name}</Text>
               <Text style={st.catHint}>{x.hint}</Text>
             </Pressable>
@@ -206,7 +209,7 @@ function Add() {
         {suggestions.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
             {suggestions.map(s => (
-              <Chip key={`${s.businessId}|${s.flow}|${s.title}`} label={s.title} on={false} onPress={() => pickSuggestion(s)}
+              <Chip key={`${s.businessId}|${s.flow}|${s.title}`} label={twin(s) ? `${s.title} · ${names.get(s.businessId) ?? ''}` : s.title} on={false} onPress={() => pickSuggestion(s)}
                 hint={`Fills in ${category(s.category)?.name}${businesses.length > 1 ? ', ' + d.businesses.find(b => b.id === s.businessId)?.name : ''}`} />
             ))}
           </ScrollView>
@@ -217,7 +220,7 @@ function Add() {
           onSubmitEditing={() => Keyboard.dismiss()} accessibilityLabel="Description" />
 
         <Pressable onPress={() => { Keyboard.dismiss(); setSaveAfterPick(false); setPicking(true); }} accessibilityRole="button" accessibilityLabel={`Category: ${catName}`}
-          accessibilityHint="Opens the list of categories" style={({ pressed }) => [st.pick, pressed && { opacity: 0.7 }]}>
+          accessibilityHint="Opens the list of categories" style={({ pressed }) => [st.pick, pressed && { backgroundColor: c.cardHigh }]}>
           <Muted>Category</Muted>
           <Text style={[st.pickValue, !effective && { color: c.link }]}>{catName} ›</Text>
         </Pressable>
@@ -225,7 +228,7 @@ function Add() {
         {businesses.length > 1 ? (
           <View style={{ gap: 6 }}>
             <Muted>Income source</Muted>
-            <Chips>{businesses.map(b => <Chip key={b.id} label={b.name} on={b.id === businessId} onPress={() => changeBiz(b.id)} />)}</Chips>
+            <Chips>{businesses.map(b => <Chip key={b.id} label={names.get(b.id) ?? b.name} on={b.id === businessId} onPress={() => changeBiz(b.id)} />)}</Chips>
           </View>
         ) : null}
 

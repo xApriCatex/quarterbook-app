@@ -1,6 +1,7 @@
 // The steps that join the book to files on the phone: a backup with its photos, a restore with its photos, and the
 // year-end PDF. Kept out of the screens so each step (and its Pro check) is tested on its own.
 import { isPhotoData, type Photos, receiptNames, toBackup } from './backup';
+import { packGroups } from './csv';
 import type { Business, Data } from './model';
 import { sharePdf } from './pdf';
 import { isPro, NEEDS_PRO } from './pro';
@@ -51,5 +52,5 @@ export async function shareYearEnd(bs: Business[], taxYear: number, todayDate: s
   const allowed = () => { if (!isPro()) throw new Error(NEEDS_PRO.pdf); };
   allowed();
   // Asked again just before the share sheet (rule 43l): Pro can change while the page is drawn.
-  await sharePdf(yearEndHtml(getData(), bs, taxYear, todayDate), yearEndName(bs, taxYear), allowed);
+  await sharePdf(yearEndHtml(getData(), bs, taxYear, todayDate), yearEndName(bs, taxYear, packGroups(getData(), taxYear)), allowed);
 }

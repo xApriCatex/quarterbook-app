@@ -1,6 +1,6 @@
 // Settings: income sources, the set-aside share, getting data out and back in, and deleting it.
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
@@ -24,11 +24,13 @@ export default function Settings() {
   const active = d.businesses.filter(b => !b.archived).length;
   const { pro } = usePro();
   const [locked, setLocked] = useState(false);
-  useEffect(() => { void lockIsOn().then(setLocked).catch(() => undefined); }, []);
+  // Rule 43dd: the keychain's first answer fills the switch only if the person hasn't flipped it meanwhile.
+  const touched = useRef(false);
+  useEffect(() => { void lockIsOn().then(on => { if (!touched.current) setLocked(on); }).catch(() => undefined); }, []);
 
   const changeLock = async (on: boolean) => {
     if (on && !pro) { router.push('/pro'); notify('Quarterbook Pro', NEEDS_PRO.lock); return; }
-    try { if (await setLock(on)) setLocked(on); } catch (e) { notify("Couldn't change the app lock", (e as Error).message); }
+    try { if (await setLock(on)) { touched.current = true; setLocked(on); } } catch (e) { notify("Couldn't change the app lock", (e as Error).message); }
   };
 
   const restore = async () => {

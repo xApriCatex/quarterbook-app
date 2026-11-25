@@ -10,7 +10,7 @@ import { DateField } from '@/components/date-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, Muted, Screen, Segmented } from '@/components/ui';
 import { useToday } from '@/lib/clock';
 import { beforeFlatRate, CAR_RATE_AFTER, carRate, flatRateAllowed, fmtMiles, milesToTenths, MOTORCYCLE_RATE, THRESHOLD_MILES, tripClaims, VEHICLE_NAME } from '@/lib/mileage';
-import type { Business, Trip, Vehicle } from '@/lib/model';
+import { type Business, choiceNames, type Trip, type Vehicle } from '@/lib/model';
 import { fmtMoney } from '@/lib/money';
 import { NEEDS_PRO, usePro } from '@/lib/pro';
 import { activeBusinesses, removeTrip, saveTrip, useData } from '@/lib/store';
@@ -73,7 +73,7 @@ export default function Mileage() {
             {active.length > 1 || (editing && !active.some(b => b.id === editing.businessId)) ? (
               <Chips>
                 {d.businesses.filter(b => !b.archived || b.id === editing?.businessId).map(b => (
-                  <Chip key={b.id} label={b.name} on={biz?.id === b.id} onPress={() => setBizId(b.id)} />
+                  <Chip key={b.id} label={choiceNames(d.businesses).get(b.id) ?? b.name} on={biz?.id === b.id} onPress={() => setBizId(b.id)} />
                 ))}
               </Chips>
             ) : null}

@@ -16,9 +16,8 @@ import { shareText } from '@/lib/share';
 import { afterPackShared } from '@/lib/rate';
 import { getData, setSetting, useData } from '@/lib/store';
 import { exportYear, taxYearLabel, taxYearRange } from '@/lib/taxyear';
+import { fileStem } from '@/lib/yearend';
 import { useToday } from '@/lib/clock';
-
-const safe = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'business';
 
 export default function Export() {
   const d = useData();
@@ -33,6 +32,7 @@ export default function Export() {
   const year = chosen !== null && years.includes(chosen) ? chosen : exportYear(t);
   const label = taxYearLabel(year);
   const yr = taxYearRange(year);
+  const groups = packGroups(d, year);
 
   const share = async (text: string, name: string, pack = false) => {
     let shared: boolean;
@@ -54,7 +54,7 @@ export default function Export() {
         <Chips>{years.map(y => <Chip key={y} label={taxYearLabel(y)} on={y === year} onPress={() => setYear(y)} />)}</Chips>
       ) : <Muted>Tax year {label}</Muted>}
 
-      {packGroups(d, year).map(bs => {
+      {groups.map(bs => {
         const n = totals(all, yr.start, yr.end, bs.map(b => b.id)).count;
         const property = bs[0].kind === 'property';
         const name = property ? 'UK property' : bs[0].name;
@@ -63,7 +63,7 @@ export default function Export() {
             <H2>{name}</H2>
             <Muted>{property ? bs.map(b => b.name).join(', ') : KIND_NAME.self}{bs.every(b => b.archived) ? ' · not in use' : ''} · {n} {n === 1 ? 'entry' : 'entries'} in {label}</Muted>
             {property ? <Muted>HMRC counts all your UK lets as one property business, so they share one update.</Muted> : null}
-            <Button label="Share quarter pack" onPress={() => share(quarterPack(getData(), bs, year), `${safe(name)}-quarter-pack-${label}.csv`, true)}
+            <Button label="Share quarter pack" onPress={() => share(quarterPack(getData(), bs, year), `${fileStem(bs, groups)}-quarter-pack-${label}.csv`, true)}
               hint="A spreadsheet with each HMRC category Quarterbook records, quarter by quarter and year to date" />
             <Muted>For your quarterly update: each HMRC category Quarterbook records, quarter by quarter and year to date.</Muted>
             {/* QA re-read H1: HMRC's property update also has a field Quarterbook doesn't record, so it is named here. */}

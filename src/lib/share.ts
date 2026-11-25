@@ -14,12 +14,20 @@ export const wipeCount = () => 0; // nothing is made in the background in the br
 export const inTurn = <T>(job: () => Promise<T>): Promise<T> => job(); // downloads never share a file
 export function finishCleanup() { /* nothing is ever owed in the browser */ }
 
+/** Rule 43ce: ends on every outcome. Cancelled gives null; a file that can't be read is refused in plain words. */
 export async function pickText(): Promise<string | null> {
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'application/json,.json';
-    input.onchange = async () => resolve(input.files?.[0] ? await input.files[0].text() : null);
+    input.oncancel = () => resolve(null);
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return resolve(null);
+      try { resolve(await file.text()); } catch { reject(new Error(UNREADABLE)); }
+    };
     input.click();
   });
 }
+
+export const UNREADABLE = "Quarterbook couldn't read that file. Pick the backup file again, or save a fresh copy of it and pick that.";

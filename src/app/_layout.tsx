@@ -1,12 +1,26 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, type ErrorBoundaryProps, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { View } from 'react-native';
 
 import { LockGate } from '@/components/lock-gate';
+import { Button, Muted, Title } from '@/components/ui';
 import { startPro } from '@/lib/pro';
 import { finishCleanup } from '@/lib/share';
 import { startTidy } from '@/lib/tidy';
 import { F, useC } from '@/theme';
+
+/** Rule 43dc: a screen that crashed shows this instead of a blank app. It says only what it knows. */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const c = useC();
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', padding: 24, gap: 12 }}>
+      <Title>Something went wrong</Title>
+      <Muted>Quarterbook hit a problem showing this screen.</Muted>
+      <Button label="Try again" onPress={() => { void retry(); }} />
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const c = useC();

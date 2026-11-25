@@ -85,11 +85,14 @@ export function Button({ label, onPress, kind = 'primary', big, hint, disabled }
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!disabled }} aria-disabled={!!disabled}
       disabled={!!disabled} // the web build ignores accessibilityState: aria-disabled is what it reads
-      style={({ pressed }) => [st.btn, big && st.btnBig, kind === 'primary' ? st.btnPrimary : st.btnQuiet, (pressed || disabled) && { opacity: disabled ? 0.45 : 0.75 }]}>
+      style={({ pressed }) => [st.btn, big && st.btnBig, kind === 'primary' ? st.btnPrimary : st.btnQuiet, disabled ? { opacity: 0.45 } : pressed && PRESSED]}>
       <Text style={[st.btnText, big && st.btnTextBig, kind !== 'primary' && { color: kind === 'danger' ? c.danger : c.text }]}>{label}</Text>
     </Pressable>
   );
 }
+
+/** Rule 43da: a pressed button or chip shrinks a little; fading it (opacity) would drop its text below 4.5:1. */
+const PRESSED = { transform: [{ scale: 0.97 }] };
 
 /** A choice that can be on or off. */
 export function Chip({ label, on, onPress, hint }: { label: string; on: boolean; onPress: () => void; hint?: string }) {
@@ -101,7 +104,7 @@ export function Chip({ label, on, onPress, hint }: { label: string; on: boolean;
       accessibilityState={{ selected: on }} aria-checked={on}
       accessibilityLabel={label}
       accessibilityHint={hint}
-      style={({ pressed }) => [st.chip, on && st.chipOn, pressed && { opacity: 0.75 }]}>
+      style={({ pressed }) => [st.chip, on && st.chipOn, pressed && PRESSED]}>
       <Text style={[st.chipText, on && st.chipTextOn]}>{label}</Text>
     </Pressable>
   );

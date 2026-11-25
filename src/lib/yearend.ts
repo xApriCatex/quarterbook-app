@@ -10,11 +10,29 @@ import { fmtDate, taxYearLabel, taxYearRange } from './taxyear';
 export const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+const clean = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'business';
+
+/**
+ * The start of a file name for one HMRC business (`bs`, one of `groups`, the businesses the Export screen lists). Rule
+ * 43cz: names that clean to the same text ("North West" and "North-West", two names in another alphabet, a source called
+ * "UK property") get -2, -3 in the order listed, compared as the phone's file system does (case ignored).
+ */
+export function fileStem(bs: Business[], groups: Business[][] = [bs]): string {
+  const used = new Set<string>();
+  let mine = '';
+  for (const g of groups.some(x => x[0].id === bs[0].id) ? groups : [...groups, bs]) {
+    const base = clean(g[0].kind === 'property' ? 'UK-property' : g[0].name);
+    let stem = base;
+    for (let n = 2; used.has(stem.toLowerCase()); n++) stem = `${base}-${n}`;
+    used.add(stem.toLowerCase());
+    if (g[0].id === bs[0].id) mine = stem;
+  }
+  return mine;
+}
+
 /** The page's file name, without the ".pdf". */
-export function yearEndName(bs: Business[], taxYear: number): string {
-  const name = bs[0].kind === 'property' ? 'UK-property' : bs[0].name;
-  const safe = name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'business';
-  return `${safe}-year-end-${taxYearLabel(taxYear)}`;
+export function yearEndName(bs: Business[], taxYear: number, groups: Business[][] = [bs]): string {
+  return `${fileStem(bs, groups)}-year-end-${taxYearLabel(taxYear)}`;
 }
 
 /** Homes' mortgage interest: wholly a tax reduction from 2020-21, partly still a cost in the years before (QA C4). */

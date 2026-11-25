@@ -97,16 +97,20 @@ export function loadProblem(): number {
   return problem;
 }
 
+// Rule 43db: SQLite cuts text off at a NUL character, silently losing the rest of what was typed or pasted. It can't be
+// seen or typed on purpose, so it is dropped from every value before SQLite sees it (ids too, so a delete matches).
+const noNul = (v: unknown) => (typeof v === 'string' && v.includes('\u0000') ? v.split('\u0000').join('') : v);
+
 export function put(t: TableName, obj: { id: string }) {
   const cols = TABLES[t].map(c => c[1]);
   open().runSync(
     `INSERT OR REPLACE INTO ${t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
-    toRow(t, obj as Record<string, unknown>) as SQLite.SQLiteBindValue[],
+    toRow(t, obj as Record<string, unknown>).map(noNul) as SQLite.SQLiteBindValue[],
   );
 }
 
 export function del(t: TableName, id: string) {
-  open().runSync(`DELETE FROM ${t} WHERE id = ?`, id);
+  open().runSync(`DELETE FROM ${t} WHERE id = ?`, noNul(id) as string);
 }
 
 export function putSetting(key: string, value: unknown) {

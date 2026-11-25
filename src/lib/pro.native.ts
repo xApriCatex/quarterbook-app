@@ -67,6 +67,9 @@ function waiting() {
   set({ status: 'waiting', busy: false, error: WAITING });
 }
 
+// Rule 43cb: a purchase Apple reports with a revocation date was refunded or taken back, so it never counts as owned.
+const live = (p: object) => !(p as { revocationDateIOS?: number | null }).revocationDateIOS;
+
 const isPending = (code: unknown) => !!iap && (code === iap.ErrorCode.DeferredPayment || code === iap.ErrorCode.Pending);
 
 /** Asks StoreKit whether this Apple account owns Pro. True/false, or null when StoreKit could not answer. */
@@ -74,7 +77,7 @@ async function owns(): Promise<boolean | null> {
   if (!iap) return null;
   try {
     const owned = (await iap.getAvailablePurchases({ onlyIncludeActiveItemsIOS: true }))
-      .filter(p => p.productId === SKU && p.purchaseState !== 'pending');
+      .filter(p => p.productId === SKU && p.purchaseState !== 'pending' && live(p));
     // A purchase whose finish failed earlier is finished here; finishing one twice is harmless.
     for (const p of owned) void iap.finishTransaction({ purchase: p, isConsumable: false }).catch(() => undefined);
     return owned.length > 0;
@@ -118,6 +121,8 @@ export async function refresh() {
   }
   const yes = await owns();
   if (!current(check, yes)) return;
+  // Rule 43ch: "couldn't check" stays only while no check has answered; a real answer clears it.
+  if (yes !== null && state.error === CHECK_FAILED) set({ error: null });
   if (yes) return grant(true);
   // Ask to Buy declined (or left to lapse): Apple answered "not owned", so the wait is over and Buy works again.
   if (yes === false && state.status === 'waiting') return set({ status: 'free', error: null });
@@ -147,6 +152,7 @@ function listen(kit: typeof IAP): boolean {
     bought = kit.purchaseUpdatedListener(async p => {
       if (p.productId !== SKU) return;
       if (p.purchaseState === 'pending') return waiting();
+      if (!live(p)) return void refresh(); // 43cb: a revoked purchase unlocks nothing; the check decides
       grant();
       try {
         await kit.finishTransaction({ purchase: p, isConsumable: false });

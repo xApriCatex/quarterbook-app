@@ -7,7 +7,7 @@ import { EntryRow } from '@/components/entry-row';
 import { Notices } from '@/components/notices';
 import { Chip, Chips, HEADING_MAX, Muted, Title } from '@/components/ui';
 import { fmtMoney } from '@/lib/money';
-import type { Entry } from '@/lib/model';
+import { choiceNames, type Entry } from '@/lib/model';
 import { activeBusinesses, useData } from '@/lib/store';
 import { fmtMonth } from '@/lib/taxyear';
 import { useToday } from '@/lib/clock';
@@ -18,6 +18,7 @@ export default function Entries() {
   const st = useSt();
   const t = useToday(); // re-checked at midnight and on return to the app
   const businesses = activeBusinesses(d);
+  const names = choiceNames(d.businesses);
   const [chosen, setFilter] = useState<string | null>(null);
   const many = d.businesses.length > 1;
   // Re-checked on every draw (rule 41j): a restore can remove the chosen source, and with one source the chips are hidden,
@@ -51,7 +52,7 @@ export default function Entries() {
             {many ? (
               <Chips>
                 <Chip label="All" on={!filter} onPress={() => setFilter(null)} />
-                {businesses.map(b => <Chip key={b.id} label={b.name} on={filter === b.id} onPress={() => setFilter(b.id)} />)}
+                {businesses.map(b => <Chip key={b.id} label={names.get(b.id) ?? b.name} on={filter === b.id} onPress={() => setFilter(b.id)} />)}
               </Chips>
             ) : null}
           </View>
