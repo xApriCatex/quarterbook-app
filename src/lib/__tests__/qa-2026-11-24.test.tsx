@@ -26,9 +26,10 @@ jest.mock('../pro', () => ({
 let mockParams: Record<string, string> = {};
 const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true };
 jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), router: mockRouter, useLocalSearchParams: () => mockParams }));
+let mockLockIsOn = async () => false; // 43dd: a test can hold the keychain's answer back
 const mockSetLock = jest.fn(async (_on: boolean) => true);
 jest.mock('../lock', () => ({
-  lockIsOn: async () => false, setLock: (on: boolean) => mockSetLock(on), onLockChange: () => () => {}, unlock: async () => true,
+  lockIsOn: () => mockLockIsOn(), setLock: (on: boolean) => mockSetLock(on), onLockChange: () => () => {}, unlock: async () => true,
   NO_PASSCODE: 'no passcode', LOCK_SAVE_FAILED: 'lock save failed',
 }));
 const mockAuth = { during: null as null | (() => void) };
@@ -55,8 +56,10 @@ jest.mock('../receipts', () => ({
   writeReceipts: async () => {},
 }));
 jest.mock('../tidy', () => ({ tidyNow: () => 0, startTidy: () => {}, TIDY_DELAY: 16000 }));
-jest.mock('../share', () => ({ shareText: async () => true, clearFiles: () => {}, pickText: async () => null, wipeCount: () => 0 }));
-jest.mock('../files', () => ({ applyRestore: async () => {}, shareYearEnd: async () => {}, backupText: async () => ({ text: '', missing: 0 }) }));
+const mockSharedNames: string[] = [];
+jest.mock('../share', () => ({ shareText: async (_t: string, name: string) => { mockSharedNames.push(name); return true; }, clearFiles: () => {}, pickText: async () => null, wipeCount: () => 0 }));
+const mockYearEnds: string[][] = [];
+jest.mock('../files', () => ({ applyRestore: async () => {}, shareYearEnd: async (bs: { id: string }[]) => { mockYearEnds.push(bs.map(b => b.id)); }, backupText: async () => ({ text: '', missing: 0 }) }));
 jest.mock('../rate', () => ({ afterPackShared: async () => {} }));
 
 const mem = new Map<string, string>();
@@ -431,5 +434,53 @@ describe('QA M4: the full entries export works the tax year and quarter out once
     const spy = jest.spyOn(taxyear, 'quarterOf');
     expect(allEntries(d).split('\n').length).toBeGreaterThan(3000);
     expect(spy.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('rule sweep 2026-11-25', () => {
+  beforeEach(() => { mockLockIsOn = async () => false; mockSharedNames.length = 0; });
+  afterEach(() => { mockLockIsOn = async () => false; });
+
+  it('43dd: the lock switch keeps what the person set, even when the first keychain read answers after the tap', async () => {
+    let answer!: (v: boolean) => void;
+    mockLockIsOn = () => new Promise<boolean>(r => { answer = r; });
+    await render(<Settings />);
+    await act(async () => { fireEvent(screen.getByTestId('switch-lock'), 'valueChange', true); });
+    expect(screen.getByTestId('switch-lock').props.value).toBe(true);
+    await act(async () => { answer(false); await new Promise(r => setTimeout(r, 0)); });
+    expect(screen.getByTestId('switch-lock').props.value).toBe(true);
+  });
+
+  it('43dc: a screen that crashes shows plain words and Try again, never a blank app', async () => {
+    const { ErrorBoundary } = require('../../app/_layout') as { ErrorBoundary?: (p: { error: Error; retry: () => Promise<void> }) => React.JSX.Element };
+    expect(ErrorBoundary).toBeDefined();
+    const retry = jest.fn(async () => {});
+    await render(<ErrorBoundary!error={new Error('boom')} retry={retry} />);
+    expect(screen.getByText('Something went wrong')).toBeTruthy();
+    expect(screen.queryByText(/boom/)).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByText('Try again')); });
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it('43cz: sources whose names clean to the same file name still get files of their own', async () => {
+    const bs = [B('b1', 'North West'), B('b2', 'North-West'), B('b3', 'UK property'), B('b4', 'Flat 1', 'property'), B('b5', '日本'), B('b6', 'Ελλάδα')];
+    store.replaceAllData(book(bs, bs.map(b => E(b.id, '2026-07-01', b.kind === 'property' ? 'pr.rent' : 'se.turnover', 1000))));
+    await render(<Export />);
+    for (const b of screen.getAllByText('Share quarter pack')) await act(async () => { fireEvent.press(b); });
+    expect(mockSharedNames).toHaveLength(5);
+    expect(new Set(mockSharedNames.map(n => n.toLowerCase())).size).toBe(5);
+    const { yearEndName } = require('../yearend') as typeof import('../yearend');
+    const { packGroups } = require('../csv') as typeof import('../csv');
+    const groups = packGroups(store.getData(), 2026);
+    expect(new Set(groups.map(g => yearEndName(g, 2026, groups).toLowerCase())).size).toBe(groups.length);
+  });
+
+  it('43cx: two sources with the same name (a restored book) and two recent items with the same description are told apart', async () => {
+    const bs = [B('b1', 'Plumbing'), B('b2', 'plumbing')];
+    store.replaceAllData(book(bs, [{ ...E('b1', '2026-11-01', 'se.turnover', 1000), title: 'Mrs Patel' }, { ...E('b2', '2026-11-02', 'se.turnover', 1000), title: 'Mrs Patel' }]));
+    await render(<Add />);
+    expect(screen.getByLabelText('plumbing (2)')).toBeTruthy();
+    expect(screen.getByLabelText('Mrs Patel · Plumbing')).toBeTruthy();
+    expect(screen.getByLabelText('Mrs Patel · plumbing (2)')).toBeTruthy();
   });
 });

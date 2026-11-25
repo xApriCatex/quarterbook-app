@@ -22,7 +22,10 @@ jest.mock('react-native', () => ({
     return { action: await mockShareAsync(c.url) };
   } },
 }));
-jest.mock('expo-document-picker', () => ({}));
+const mockPicked = { uri: null as string | null }; // the file the picker hands back (null: the person cancelled)
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: async () => (mockPicked.uri ? { canceled: false, assets: [{ uri: mockPicked.uri }] } : { canceled: true, assets: null }),
+}));
 jest.mock('expo-file-system', () => {
   class File {
     uri: string;
@@ -38,6 +41,10 @@ jest.mock('expo-file-system', () => {
     }
     create() { mockDisk.add(this.uri); }
     write(t: string) { mockText.set(this.uri, t); }
+    textSync() {
+      if (!mockText.has(this.uri)) throw new Error(`ENOENT: no such file or directory, open '${this.uri}'`);
+      return mockText.get(this.uri)!;
+    }
   }
   class Directory {
     uri: string;
@@ -211,4 +218,17 @@ it('a year-end PDF and a spreadsheet wait their turn in the one share queue', as
   close('sharedAction');
   await Promise.all([first, pdf]);
   expect(order).toEqual(['csv', 'pdf']);
+});
+
+describe('43ce: picking a backup file', () => {
+  it('a cancelled picker gives nothing back, and a file that cannot be read says so in plain words, never a raw system error', async () => {
+    mockPicked.uri = null;
+    await expect(share.pickText()).resolves.toBeNull();
+    mockPicked.uri = 'cache/DocumentPicker/backup.json';
+    mockText.set(mockPicked.uri, '{}');
+    await expect(share.pickText()).resolves.toBe('{}');
+    mockText.clear();
+    await expect(share.pickText()).rejects.toThrow(/couldn't read that file/);
+    await expect(share.pickText()).rejects.not.toThrow(/ENOENT/);
+  });
 });
