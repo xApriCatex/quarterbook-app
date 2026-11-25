@@ -233,3 +233,14 @@ describe('QA C1: a partly readable book never loses the photos of the rows it co
     }
   });
 });
+
+describe('43db: a NUL character typed or pasted in', () => {
+  it('is dropped before SQLite sees it, so nothing after it is cut off and the row reads back whole', () => {
+    const store = seeded();
+    const b = store.getData().businesses[0];
+    store.saveEntry({ businessId: b.id, flow: 'out', amount: 500, date: '2026-11-07', category: 'se.repairs', title: 'Screw\u0000fix', note: 'a\u0000b' });
+    const stored = [...mockSql.tables.get('entry')!.values()].flatMap(r => Object.values(r)).filter(v => typeof v === 'string');
+    expect(stored.some(v => (v as string).includes('\u0000'))).toBe(false);
+    expect(launch().getData().entries.map(e => e.title)).toContain('Screwfix');
+  });
+});

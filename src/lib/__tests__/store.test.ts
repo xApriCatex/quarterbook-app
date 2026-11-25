@@ -318,3 +318,15 @@ describe('blind-spot passes, 2026-11-16', () => {
     expect(store.lastFlash(Date.now() - 3_600_000)).toBeNull();
   });
 });
+
+test('43dg: a source added after a restore with gaps in the order goes to the end, never between or level with others', () => {
+  const d = good();
+  const businesses = [
+    { id: 'x1', name: 'Alpha', kind: 'self' as const, archived: false, sort: 0, createdAt: 1 },
+    { id: 'x2', name: 'Beta', kind: 'self' as const, archived: false, sort: 5, createdAt: 2 },
+  ];
+  const { store } = start(JSON.stringify({ ...d, businesses, entries: [], trips: [] }));
+  const added = store.saveBusiness({ name: 'Gamma', kind: 'self' });
+  expect(added.sort).toBeGreaterThan(5);
+  expect(store.getData().businesses.map(b => b.name)).toEqual(['Alpha', 'Beta', 'Gamma']);
+});
