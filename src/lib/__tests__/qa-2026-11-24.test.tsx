@@ -477,10 +477,10 @@ describe('rule sweep 2026-11-25', () => {
 
   it('43cx: two sources with the same name (a restored book) and two recent items with the same description are told apart', async () => {
     const bs = [B('b1', 'Plumbing'), B('b2', 'plumbing')];
-    store.replaceAllData(book(bs, [{ ...E('b1', '2026-11-01', 'se.turnover', 1000), title: 'Mrs Patel' }, { ...E('b2', '2026-11-02', 'se.turnover', 1000), title: 'Mrs Patel' }]));
+    store.replaceAllData(book(bs, [{ ...E('b1', '2026-11-01', 'se.repairs', 1000, 'out'), title: 'Screwfix' }, { ...E('b2', '2026-11-02', 'se.repairs', 1000, 'out'), title: 'Screwfix' }]));
     await render(<Add />);
     expect(screen.getByLabelText('plumbing (2)')).toBeTruthy();
-    expect(screen.getByLabelText('Mrs Patel · Plumbing')).toBeTruthy();
-    expect(screen.getByLabelText('Mrs Patel · plumbing (2)')).toBeTruthy();
+    expect(screen.getByLabelText('Screwfix · Plumbing')).toBeTruthy();
+    expect(screen.getByLabelText('Screwfix · plumbing (2)')).toBeTruthy();
   });
 });
