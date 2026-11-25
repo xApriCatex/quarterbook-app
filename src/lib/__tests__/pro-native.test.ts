@@ -13,7 +13,7 @@ jest.mock('../secret', () => ({
   writeSecret: async (k: string, v: string) => { if (mockKeychain === 'broken' || mockWritesRefused) return false; mockSecrets.set(k, v); return true; },
 }));
 
-type P = { productId: string; purchaseState?: string };
+type P = { productId: string; purchaseState?: string; revocationDateIOS?: number };
 const kit = {
   owned: [] as P[],
   checkFails: false,
@@ -418,5 +418,29 @@ describe('purchase answers in any order (re-read of the 2026-11-24 fixes)', () =
     waits[0]([]);
     await older;
     expect(pro._state().status).toBe('waiting');
+  });
+});
+
+describe('rule sweep 2026-11-25', () => {
+  it('43cb: a purchase Apple reports as revoked (refunded) never unlocks Pro, from the listener or a check', async () => {
+    const pro = load();
+    await pro.startPro();
+    const revoked = { ...PRO, revocationDateIOS: 1_790_000_000_000 };
+    kit.owned = [revoked];
+    await kit.onPurchase!(revoked);
+    await tick();
+    expect(pro.isPro()).toBe(false);
+    expect(await pro.restore()).toBe('none');
+    expect(pro.isPro()).toBe(false);
+  });
+  it('43ch: "couldn\'t check, tap Restore" clears once a later check gets a real answer', async () => {
+    mockKeychain = 'broken';
+    kit.checkFails = true;
+    const pro = load();
+    await pro.startPro();
+    expect(pro._state().error).toMatch(/Restore purchase/);
+    kit.checkFails = false;
+    await pro.refresh();
+    expect(pro._state()).toMatchObject({ status: 'free', error: null });
   });
 });
