@@ -17,6 +17,24 @@ export function onLockChange(f: (on: boolean) => void): () => void {
   return () => { watchers.delete(f); };
 }
 
+export const LOCK_READ_MS = 8000;
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((res, rej) => {
+    const t = setTimeout(() => rej(new Error('no answer')), ms);
+    (t as { unref?: () => void }).unref?.();
+    p.then(
+      v => {
+        clearTimeout(t);
+        res(v);
+      },
+      e => {
+        clearTimeout(t);
+        rej(e);
+      },
+    );
+  });
+}
+
 export const LOCK_SAVE_FAILED = "Couldn't change the app lock just now. Try again.";
 
 /**
@@ -24,7 +42,9 @@ export const LOCK_SAVE_FAILED = "Couldn't change the app lock just now. Try agai
  * showing the book to someone holding the phone. (It never locks anyone out: see `unlock`.)
  */
 export async function lockIsOn(): Promise<boolean> {
-  const v = await readSecret(KEY);
+  // Rule 43fa: a keychain that never answers (a phone still locked after a restart) counts as unreadable, so the
+  // Unlock screen shows within LOCK_READ_MS instead of a blank start.
+  const v = await within(readSecret(KEY), LOCK_READ_MS).catch(() => undefined);
   return v !== null && v !== '0'; // only a clear "never set" or "off" shows the book without asking
 }
 
