@@ -130,8 +130,9 @@ for F in $FLOWS; do
     echo "FAILED: $F (exit $CODE)."
     # The simulated phone shutting itself down mid-flow is the Mac's fault, not the app's (APP-CHECKLIST 43fl):
     # exit 75 so the workflow may start once more from a wiped phone. Every other failure stays a failure.
-    if ! xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)"; then
-      echo "SIMULATOR DIED during $F: the phone shut down under the robot, so this run proves nothing either way."
+    if ! xcrun simctl list devices | grep "$UDID" | grep -q "(Booted)" ||
+       grep -qs -e "DeviceUnreachableException" -e "Device became unreachable" "$OUT/$F/debug/maestro.log"; then
+      echo "SIMULATOR DIED during $F: the phone or the robot's driver on it stopped answering, so this run proves nothing either way."
       exit 75
     fi
     xcrun simctl io "$UDID" screenshot "$OUT/$F-at-failure.png" >/dev/null 2>&1 || true
@@ -162,9 +163,10 @@ for F in $FLOWS; do
       [ -n "$ROWS2" ] || { echo "FAILED: could not read the entries back"; FAILED=1; break; } ;;
     03-*)
       check_rows "still holds the same two entries after $F" "2|23750;"         "select count(*), sum(case flow when 'in' then amount else -amount end) from entry" || FAILED=1
-      # The quarter pack really went out: the share sheet closed (the count of packs shared went up) and the file the
-      # app wrote holds the income source and the two entries' totals (250.00 in, 12.50 out, 237.50 profit).
-      check_rows "counts one quarter pack shared" "1;" "select value from setting where key='packsShared'" || FAILED=1
+      # The quarter pack was made: the file the app wrote holds the income source and the two entries' totals (250.00
+      # in, 12.50 out, 237.50 profit). The robot closes the share sheet without sending, so the count of packs shared
+      # (which brings Apple's rating prompt) must not move: a cancelled sheet counts nothing (APP-CHECKLIST 43r).
+      check_rows "counts no quarter pack shared after a cancelled sheet" "0;" "select coalesce((select value from setting where key='packsShared'), '0')" || FAILED=1
       PACK="$(find "$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)" -name '*quarter-pack*.csv' -type f 2>/dev/null | head -1)"
       if [ -n "$PACK" ] && grep -q "Plumbing" "$PACK" && grep -q "250\.00" "$PACK" && grep -q "12\.50" "$PACK" && grep -q "237\.50" "$PACK"; then
         echo "Quarter pack: $(basename "$PACK") holds Plumbing and both entries' totals (ok)"; cp "$PACK" "$OUT"/
