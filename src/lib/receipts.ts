@@ -5,7 +5,11 @@ import { isReceiptName, newId } from './model';
 export const CAMERA_REFUSED = "This browser isn't allowed to use the camera. Choose a photo instead.";
 
 const KEY = 'quarterbook.receipt.';
-const holding = new Set<string>();
+// Each hold is counted (re-read of the Codex build-2 fixes): two restores can hold the same photo, and one finishing or
+// failing must not let go of the other's hold. Every caller releases exactly the holds it took.
+const holding = new Map<string, number>();
+const hold = (n: string) => void holding.set(n, (holding.get(n) ?? 0) + 1);
+const unhold = (n: string) => { const c = (holding.get(n) ?? 0) - 1; if (c > 0) holding.set(n, c); else holding.delete(n); };
 
 function storage(): Storage | undefined {
   try { return globalThis.localStorage ?? undefined; } catch { return undefined; }
@@ -39,7 +43,7 @@ export async function keepReceipts(uris: string[]): Promise<string[]> {
     if (!s) throw new Error('no storage');
     for (const uri of uris) {
       const name = `${newId()}.${uri.startsWith('data:image/png') ? 'png' : 'jpg'}`;
-      holding.add(name);
+      hold(name);
       names.push(name);
       s.setItem(KEY + name, uri);
     }
@@ -51,13 +55,13 @@ export async function keepReceipts(uris: string[]): Promise<string[]> {
 }
 
 export function release(names: string[]) {
-  names.forEach(n => holding.delete(n));
+  names.forEach(unhold);
 }
 
 export function discardReceipts(names: string[]) {
   for (const n of names) {
     try { storage()?.removeItem(KEY + n); } catch { /* swept next time */ }
-    holding.delete(n);
+    unhold(n);
   }
 }
 
@@ -88,6 +92,7 @@ export async function readReceipts(names: string[]): Promise<Record<string, stri
 
 export async function writeReceipts(photos: Record<string, string>): Promise<Record<string, string>> {
   const written: string[] = [];
+  const reused: string[] = []; // pictures already there that this restore holds
   const renamed: Record<string, string> = {};
   try {
     const s = storage();
@@ -96,18 +101,19 @@ export async function writeReceipts(photos: Record<string, string>): Promise<Rec
       if (!isReceiptName(name)) continue;
       const value = `data:image/${name.endsWith('.png') ? 'png' : 'jpeg'};base64,${data}`;
       const there = s.getItem(KEY + name);
-      if (there === value) { holding.add(name); continue; } // the very same picture is already kept: held until the save (finding 2)
+      if (there) { hold(name); reused.push(name); } // held until the save, like a photo just written (finding 2)
+      if (there === value) continue; // the very same picture is already kept
       // Rule 43m: a different picture under the same name gets a new name; neither replaces the other.
       const to = there ? `${newId()}.${name.endsWith('.png') ? 'png' : 'jpg'}` : name;
       if (to !== name) renamed[name] = to;
-      holding.add(to);
+      hold(to);
       written.push(to);
       s.setItem(KEY + to, value);
     }
     return renamed;
   } catch {
     discardReceipts(written);
-    release(Object.keys(photos)); // photos found already there are let go, never deleted
+    release(reused); // pictures found already there are let go (only this restore's holds), never deleted
     throw new Error("Couldn't restore the receipt photos: this browser's storage is full. Nothing was changed.");
   }
 }

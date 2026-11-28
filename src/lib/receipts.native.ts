@@ -16,7 +16,11 @@ const folder = () => new Directory(Paths.document, 'receipts');
 export const receiptUri = (name: string) => new File(folder(), name).uri;
 
 /** Names copied in for a save that has not finished yet: the sweep never touches them. */
-const holding = new Set<string>();
+// Each hold is counted (re-read of the Codex build-2 fixes): two restores can hold the same photo, and one finishing or
+// failing must not let go of the other's hold. Every caller releases exactly the holds it took.
+const holding = new Map<string, number>();
+const hold = (n: string) => void holding.set(n, (holding.get(n) ?? 0) + 1);
+const unhold = (n: string) => { const c = (holding.get(n) ?? 0) - 1; if (c > 0) holding.set(n, c); else holding.delete(n); };
 
 /**
  * Rule 43e: a photo is copied or written under a temporary name and moved to its real name only once complete. A phone
@@ -26,7 +30,7 @@ const holding = new Set<string>();
 async function land(dir: Directory, name: string, fill: (tmp: File) => Promise<void>) {
   const tmpName = `.part-${name}`;
   const tmp = new File(dir, tmpName);
-  holding.add(tmpName);
+  hold(tmpName);
   try {
     if (tmp.exists) tmp.delete();
     await fill(tmp);
@@ -35,7 +39,7 @@ async function land(dir: Directory, name: string, fill: (tmp: File) => Promise<v
     try { if (tmp.exists) tmp.delete(); } catch { /* swept next time */ }
     throw e;
   } finally {
-    holding.delete(tmpName);
+    unhold(tmpName);
   }
 }
 
@@ -81,7 +85,7 @@ export async function keepReceipts(uris: string[]): Promise<string[]> {
       try { kind = photoKind(uri); } catch { /* unreadable: refused below */ }
       if (!kind) { refused = true; throw new Error(NOT_A_PHOTO); }
       const name = `${newId()}.${kind}`;
-      holding.add(name);
+      hold(name);
       names.push(name);
       await land(dir, name, tmp => new File(uri).copy(tmp));
     }
@@ -94,14 +98,14 @@ export async function keepReceipts(uris: string[]): Promise<string[]> {
 
 /** The save these names were held for has finished (kept or not): the sweep may judge them like any other file. */
 export function release(names: string[]) {
-  names.forEach(n => holding.delete(n));
+  names.forEach(unhold);
 }
 
 /** Removes photos copied for a save that failed. */
 export function discardReceipts(names: string[]) {
   for (const n of names) {
     try { const f = new File(folder(), n); if (f.exists) f.delete(); } catch { /* swept next time */ }
-    holding.delete(n);
+    unhold(n);
   }
 }
 
@@ -136,6 +140,7 @@ export async function readReceipts(names: string[]): Promise<Record<string, stri
  */
 export async function writeReceipts(photos: Record<string, string>): Promise<Record<string, string>> {
   const written: string[] = [];
+  const reused: string[] = []; // photos already there that this restore holds
   const renamed: Record<string, string> = {};
   try {
     const dir = folder();
@@ -146,21 +151,22 @@ export async function writeReceipts(photos: Record<string, string>): Promise<Rec
       if (new File(dir, name).exists) {
         // Held from the first look, like a photo just written: a sweep while later photos are written must not remove a
         // photo this restore will name (Codex build-2 read, finding 2). The caller's `release` lets it go after the save.
-        holding.add(name);
+        hold(name);
+        reused.push(name);
         // Rule 43m: a file of the same name is kept only when it holds the very same picture. A different picture (from
         // another phone's backup, say) is written under a new name, so neither photo replaces the other.
         if (await sameContents(new File(dir, name), data)) continue;
         to = `${newId()}.${name.endsWith('.png') ? 'png' : 'jpg'}`;
         renamed[name] = to;
       }
-      holding.add(to);
+      hold(to);
       written.push(to);
       await land(dir, to, async tmp => { tmp.create(); await tmp.write(data, { encoding: 'base64' }); });
     }
     return renamed;
   } catch {
     discardReceipts(written);
-    release(Object.keys(photos)); // photos found already there are let go, never deleted
+    release(reused); // photos found already there are let go (only this restore's holds), never deleted
     throw new Error("Couldn't restore the receipt photos: there may be no room left on this phone. Nothing was changed.");
   }
 }

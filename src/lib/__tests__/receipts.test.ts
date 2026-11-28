@@ -13,6 +13,7 @@ const mockFs = {
   listFails: false,
   closed: 0,
   failWrite: false, // the write stops half-way, as when the phone dies mid-restore
+  writeGate: null as null | Promise<void>, // a write waits here (a slow phone) until the test lets it go on
 };
 jest.mock('expo-file-system', () => {
   const join = (a: unknown, b?: string) => {
@@ -31,6 +32,7 @@ jest.mock('expo-file-system', () => {
     delete() { if (mockFs.stuck.has(this.name)) throw new Error('EBUSY'); mockFs.files.delete(this.uri); }
     create() { mockFs.files.set(this.uri, ''); }
     async write(data: string) {
+      if (mockFs.writeGate) await mockFs.writeGate;
       if (mockFs.failWrite) { mockFs.files.set(this.uri, data.slice(0, 1)); throw new Error('ENOSPC'); }
       mockFs.files.set(this.uri, data);
     }
@@ -83,7 +85,7 @@ const inFolder = () => [...mockFs.files.keys()].filter(k => k.startsWith('doc:/r
 
 beforeEach(() => {
   mockFs.files.clear(); mockFs.dirs.clear(); mockFs.stuck.clear();
-  Object.assign(mockFs, { failCopyAfter: Infinity, copies: 0, listFails: false, closed: 0, failWrite: false });
+  Object.assign(mockFs, { failCopyAfter: Infinity, copies: 0, listFails: false, closed: 0, failWrite: false, writeGate: null });
   mockPicker.options = [];
   mockFs.files.set('cache:/IMG_1.jpg', 'JPEGDATA');
   mockFs.files.set('cache:/IMG_2.png', 'PNGDATA');
@@ -200,6 +202,24 @@ describe('a restore keeps the same photo already there safe until the book is sa
     mockFs.failWrite = true;
     await expect(r.writeReceipts({ 'abc123def.jpg': 'AAA', 'zzz999yyy.jpg': 'BBB' })).rejects.toThrow();
     expect(mockFs.files.get('doc:/receipts/abc123def.jpg')).toBe('AAA');
+  });
+  it('a second restore failing never lets go of the photo the first restore still holds (re-read of the fixes)', async () => {
+    const r = phone();
+    await r.writeReceipts({ 'abc123def.jpg': 'AAA' });
+    r.release(['abc123def.jpg']);
+    let go!: () => void;
+    mockFs.writeGate = new Promise(res => { go = res; });
+    const first = r.writeReceipts({ 'abc123def.jpg': 'AAA', 'zzz999yyy.jpg': 'BBB' }); // still writing its second photo
+    await new Promise(res => setTimeout(res, 0));
+    mockFs.writeGate = null;
+    mockFs.failWrite = true;
+    await expect(r.writeReceipts({ 'abc123def.jpg': 'AAA', 'qqq111www.jpg': 'CCC' })).rejects.toThrow();
+    mockFs.failWrite = false;
+    r.sweepReceipts(new Set()); // the tidy-up after the failed restore, before the first one has saved
+    expect(inFolder()).toContain('abc123def.jpg');
+    go();
+    await first;
+    expect(inFolder()).toEqual(expect.arrayContaining(['abc123def.jpg', 'zzz999yyy.jpg']));
   });
 });
 

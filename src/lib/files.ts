@@ -2,7 +2,7 @@
 // year-end PDF. Kept out of the screens so each step (and its Pro check) is tested on its own.
 import { isPhotoData, type Photos, receiptNames, toBackup } from './backup';
 import { packGroups } from './csv';
-import type { Business, Data } from './model';
+import { type Business, type Data, isReceiptName } from './model';
 import { sharePdf } from './pdf';
 import { isPro, NEEDS_PRO } from './pro';
 import { readReceipts, release, writeReceipts } from './receipts';
@@ -32,7 +32,6 @@ export const OVERTAKEN = "The book was replaced or deleted while that backup's p
 export async function applyRestore(r: { data: Data; photos: Photos }): Promise<void> {
   const mine = bookCount();
   const renamed = await writeReceipts(r.photos);
-  const names = Object.keys(r.photos).map(n => renamed[n] ?? n);
   const entries = Object.keys(renamed).length
     ? r.data.entries.map(e => (e.receipts ? { ...e, receipts: e.receipts.map(n => renamed[n] ?? n) } : e))
     : r.data.entries;
@@ -42,7 +41,8 @@ export async function applyRestore(r: { data: Data; photos: Photos }): Promise<v
     if (mine !== bookCount()) throw new Error(OVERTAKEN);
     replaceAllData({ ...r.data, entries });
   } finally {
-    release([...names, ...Object.keys(r.photos)]); // a renamed photo's old name was held too while it was compared
+    // Exactly the holds writeReceipts took: each photo's name once, plus the new name of a renamed one (holds are counted).
+    release([...Object.keys(r.photos).filter(isReceiptName), ...Object.values(renamed)]);
     tidyNow();
   }
 }

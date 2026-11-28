@@ -22,12 +22,13 @@ export function LockGate({ children }: { children: ReactNode }) {
   const [paused, setPaused] = useState(false);
   const on = useRef(false);
   const asking = useRef(false);
+  const opened = useRef(0); // how many times Face ID or the passcode has opened the book
 
   const tryUnlock = useCallback(async () => {
     if (asking.current) return;
     asking.current = true;
     try {
-      if (await unlock()) setGate('open');
+      if (await unlock()) { opened.current++; setGate('open'); }
     } finally {
       asking.current = false;
     }
@@ -48,7 +49,9 @@ export function LockGate({ children }: { children: ReactNode }) {
         // Locked at once when the lock is known to be on: waiting for the keychain left a gap where the app came back
         // and the cover lifted before the gate had locked (Codex build-2 read, finding 1). The read then only confirms.
         if (on.current) setGate('locked');
-        void lockIsOn().then(v => { on.current = v; if (v) setGate('locked'); });
+        // An answer that comes after the book was opened again with Face ID is too old to lock it (re-read of the fixes).
+        const seen = opened.current;
+        void lockIsOn().then(v => { if (seen !== opened.current) return; on.current = v; if (v) setGate('locked'); });
         return;
       }
       if (s === 'active') {
@@ -61,7 +64,8 @@ export function LockGate({ children }: { children: ReactNode }) {
       }
     });
     // A lock just turned on in Settings covers the app switcher at once, not only after the next trip to the background.
-    const off = onLockChange(v => { on.current = v; });
+    // A lock turned off while the cover is up (the change saved after the check on return) takes the cover away.
+    const off = onLockChange(v => { on.current = v; if (!v) { setGate('open'); setPaused(false); } });
     return () => { live = false; sub.remove(); off(); };
   }, [tryUnlock]);
 
