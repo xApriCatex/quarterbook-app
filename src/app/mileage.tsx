@@ -9,7 +9,7 @@ import { confirm } from '@/components/confirm';
 import { DateField } from '@/components/date-field';
 import { Body, Button, Card, Chip, Chips, Field, H2, Muted, Screen, Segmented } from '@/components/ui';
 import { useToday } from '@/lib/clock';
-import { beforeFlatRate, CAR_RATE_AFTER, carRate, flatRateAllowed, fmtMiles, milesToTenths, MOTORCYCLE_RATE, THRESHOLD_MILES, tripClaims, VEHICLE_NAME } from '@/lib/mileage';
+import { beforeFlatRate, carRate, carRateAfter, flatRateAllowed, fmtMiles, milesToTenths, MOTORCYCLE_RATE, THRESHOLD_MILES, tripClaims, VEHICLE_NAME } from '@/lib/mileage';
 import { type Business, choiceNames, type Trip, type Vehicle } from '@/lib/model';
 import { fmtMoney } from '@/lib/money';
 import { NEEDS_PRO, usePro } from '@/lib/pro';
@@ -57,7 +57,7 @@ export default function Mileage() {
     <Screen edges={['left', 'right', 'bottom']}>
       <Muted>
         HMRC's flat rate for business journeys: {carRate(year)}p a mile for a car or van for the first {THRESHOLD_MILES.toLocaleString('en-GB')} miles
-        of the tax year, then {CAR_RATE_AFTER}p; {MOTORCYCLE_RATE}p for a motorcycle. The claim goes into your travel costs automatically. If you
+        of the tax year, then {carRateAfter(year)}p; {MOTORCYCLE_RATE}p for a motorcycle. The claim goes into your travel costs automatically. If you
         claim mileage for a vehicle, don't also add its fuel, insurance or repairs as expenses.
       </Muted>
       {biz && !flatRateAllowed(biz.kind, year) ? (

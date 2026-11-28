@@ -179,6 +179,21 @@ describe('cumulative year-to-date totals', () => {
   });
 });
 
+describe('Codex build-2 read, finding 7: the quarters of homes mortgage interest add up to the year to date', () => {
+  test('2018-19 (50% still allowed): £1.01 in each of Q1 and Q2 splits so each column adds up', () => {
+    const es = [
+      entry({ businessId: 'b2', category: 'pr.mortgage', amount: 101, date: '2018-05-01' }),
+      entry({ businessId: 'b2', category: 'pr.mortgage', amount: 101, date: '2018-08-01' }),
+    ];
+    const r = quarterTotals(es, 'b2', 2018);
+    const qAllowed = r.map(x => x.quarter.creditAllowed), qCredit = r.map(x => x.quarter.credit);
+    expect(r[3].toDate.creditAllowed).toBe(qAllowed.reduce((a, b) => a + b, 0));
+    expect(r[3].toDate.credit).toBe(qCredit.reduce((a, b) => a + b, 0));
+    expect(r[1].toDate.creditAllowed + r[1].toDate.credit).toBe(202);
+    r.forEach(x => expect(x.quarter.creditAllowed + x.quarter.credit).toBe(x.quarter.byCategory['pr.mortgage'] ?? 0));
+  });
+});
+
 describe('set aside', () => {
   test('lets are one business (a loss on one flat reduces the other); a trade loss counts as nothing', () => {
     const bs = [B('b1', 'self'), B('b2', 'property'), B('b3', 'property')];

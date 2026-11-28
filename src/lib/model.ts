@@ -86,8 +86,16 @@ export function totals(entries: Entry[], from: string, to: string, businessId?: 
   const t: Totals = { in: 0, out: 0, disallowed: 0, credit: 0, creditAllowed: 0, profit: 0, byCategory: {}, count: 0 };
   const ids = businessId === undefined ? null : new Set(Array.isArray(businessId) ? businessId : [businessId]);
   const homesInterest = new Map<number, number>(); // per tax year: split once on the year's total, so 1p entries don't round away
+  // Codex build-2 read, finding 7: the same tax year's interest before the window, so a window's split is the change in the
+  // rounded split of the running total from the start of the year. The quarters then add up to the year to date exactly.
+  const homesBefore = new Map<number, number>();
   for (const e of entries) {
-    if (e.date < from || e.date > to || (ids && !ids.has(e.businessId))) continue;
+    if (ids && !ids.has(e.businessId)) continue;
+    if (e.date < from && e.flow !== 'in' && category(e.category)?.credit) {
+      const y = taxYearOf(e.date);
+      homesBefore.set(y, (homesBefore.get(y) ?? 0) + e.amount);
+    }
+    if (e.date < from || e.date > to) continue;
     t.count++;
     t.byCategory[e.category] = (t.byCategory[e.category] ?? 0) + e.amount;
     if (e.flow === 'in') t.in += e.amount;
@@ -98,7 +106,8 @@ export function totals(entries: Entry[], from: string, to: string, businessId?: 
     } else t.out += e.amount;
   }
   for (const [y, paid] of homesInterest) {
-    const allowed = Math.round((paid * financeCostAllowedPct(y)) / 100);
+    const pct = financeCostAllowedPct(y), before = homesBefore.get(y) ?? 0;
+    const allowed = Math.round(((before + paid) * pct) / 100) - Math.round((before * pct) / 100);
     t.out += allowed;
     t.creditAllowed += allowed;
     t.credit += paid - allowed;

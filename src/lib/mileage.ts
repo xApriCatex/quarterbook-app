@@ -2,6 +2,11 @@
 // gov.uk/simpler-income-tax-simplified-expenses/vehicles-, checked 16 November 2026:
 //   cars and goods vehicles: first 10,000 business miles 45p a mile before 6 April 2026, 55p from the 2026-27 tax year;
 //   25p a mile after 10,000; motorcycles 24p. Bicycles are not in simplified expenses, so they are not offered.
+// After 10,000 miles, 35p from 6 April 2027 (the 2027-28 tax year): Budget 2026, Overview of Tax Legislation and Rates,
+//   section 2.7 "Approved Mileage Allowance Payments (AMAPs) and Self-Employed Simplified Mileage Rates", "for business
+//   mileage above 10,000 miles from 25 pence to 35 pence per mile ... from 6 April 2027", read 28 November 2026:
+//   https://www.gov.uk/government/publications/budget-2026-overview-of-tax-legislation-and-rates-ootlar
+//   (to be made by statutory instrument before 2027-28; motorcycles are a single rate and are not changed).
 // Landlords may use the same rates (HMRC Property Income Manual PIM2220).
 import type { BusinessKind } from './categories';
 import type { Business, Entry, Trip, Vehicle } from './model';
@@ -13,7 +18,10 @@ export const RATE_55_FROM = 2026;
 
 /** Pence per mile for cars and goods vehicles in the first 10,000 business miles of a tax year. */
 export const carRate = (taxYear: number) => (taxYear >= RATE_55_FROM ? 55 : 45);
-export const CAR_RATE_AFTER = 25;
+/** The first tax year (2027-28, starting 6 April 2027) at 35p after 10,000 miles (Budget 2026, see above). */
+export const RATE_AFTER_35_FROM = 2027;
+/** Pence per mile for cars and goods vehicles after the first 10,000 business miles of a tax year. */
+export const carRateAfter = (taxYear: number) => (taxYear >= RATE_AFTER_35_FROM ? 35 : 25);
 export const MOTORCYCLE_RATE = 24;
 
 /**
@@ -42,7 +50,7 @@ export const VEHICLE_NAME: Record<Vehicle, string> = { car: 'Car or van', motorc
 export function claimFor(tenths: number, vehicle: Vehicle, taxYear: number): number {
   if (vehicle === 'motorcycle') return (tenths * MOTORCYCLE_RATE) / 10;
   const first = Math.min(tenths, THRESHOLD_MILES * 10);
-  return (first * carRate(taxYear) + (tenths - first) * CAR_RATE_AFTER) / 10;
+  return (first * carRate(taxYear) + (tenths - first) * carRateAfter(taxYear)) / 10;
 }
 
 /**

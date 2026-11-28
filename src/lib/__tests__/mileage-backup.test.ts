@@ -44,6 +44,15 @@ describe('mileage at HMRC simplified-expenses rates', () => {
     expect(m.get(a.id)).toBe(9990 * 55);
     expect(m.get(b.id)).toBe(10 * 55 + 10 * 25);
   });
+  it('Budget 2026 (OOTLAR 2.7): above 10,000 miles a car claims 35p from 6 April 2027, 25p before; motorcycles stay 24p (Codex build-2 read, finding 6)', () => {
+    expect(claimFor(100_100, 'car', 2026)).toBe(10000 * 55 + 10 * 25);
+    expect(claimFor(100_100, 'car', 2027)).toBe(10000 * 55 + 10 * 35);
+    expect(claimFor(120_000, 'motorcycle', 2027)).toBe(12000 * 24);
+    const bs = [B('b1', 'Plumbing')];
+    const a = T('b1', 10000, '2027-04-06');
+    const b = T('b1', 10, '2027-05-01');
+    expect(tripClaims([a, b], bs).get(b.id)).toBe(10 * 35);
+  });
   it('the 10,000 miles start again in each tax year', () => {
     const bs = [B('b1', 'Plumbing')];
     const a = T('b1', 10000, '2026-04-06');
