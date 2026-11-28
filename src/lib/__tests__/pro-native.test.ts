@@ -17,7 +17,7 @@ type P = { productId: string; purchaseState?: string; revocationDateIOS?: number
 const kit = {
   owned: [] as P[],
   checkFails: false,
-  connects: true as boolean,
+  connects: true as boolean | 'hangs', // 'hangs': the App Store never answers the first connection
   buyThrows: null as null | { code?: string; message?: string },
   products: [{ id: 'quarterbook.pro', displayPrice: '£19.99' }] as { id: string; displayPrice: string }[] | 'throws',
   errorListenerThrows: false,
@@ -29,7 +29,7 @@ const kit = {
 };
 const mockIap = {
   ErrorCode: { UserCancelled: 'user-cancelled', DeferredPayment: 'deferred-payment', Pending: 'pending' },
-  initConnection: async () => kit.connects,
+  initConnection: () => (kit.connects === 'hangs' ? new Promise<boolean>(() => {}) : Promise.resolve(kit.connects)),
   getAvailablePurchases: async () => { if (kit.checkFails) throw new Error('offline'); return kit.owned; },
   finishTransaction: async () => { kit.finished++; },
   restorePurchases: async () => {},
@@ -442,5 +442,29 @@ describe('rule sweep 2026-11-25', () => {
     kit.checkFails = false;
     await pro.refresh();
     expect(pro._state()).toMatchObject({ status: 'free', error: null });
+  });
+});
+
+describe('Codex build-2 read, finding 4', () => {
+  it('an App Store connection that never answers frees Buy and Restore after a time limit, and the next tap tries again', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      kit.connects = 'hangs';
+      const pro = load();
+      const tap = pro.buy();
+      expect(pro._state().busy).toBe(true);
+      await jest.advanceTimersByTimeAsync(pro.CONNECT_MS + 1);
+      await tap;
+      expect(pro._state()).toMatchObject({ busy: false, error: expect.any(String) });
+      const again = pro.restore();
+      await jest.advanceTimersByTimeAsync(pro.CONNECT_MS + 1);
+      await expect(again).resolves.toBe('failed');
+      expect(pro._state().busy).toBe(false);
+      kit.connects = true; // the App Store answers now: the next tap opens Apple's sheet
+      await pro.buy();
+      expect(kit.sheets).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

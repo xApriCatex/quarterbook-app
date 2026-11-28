@@ -96,7 +96,7 @@ export async function writeReceipts(photos: Record<string, string>): Promise<Rec
       if (!isReceiptName(name)) continue;
       const value = `data:image/${name.endsWith('.png') ? 'png' : 'jpeg'};base64,${data}`;
       const there = s.getItem(KEY + name);
-      if (there === value) continue; // the very same picture is already kept
+      if (there === value) { holding.add(name); continue; } // the very same picture is already kept: held until the save (finding 2)
       // Rule 43m: a different picture under the same name gets a new name; neither replaces the other.
       const to = there ? `${newId()}.${name.endsWith('.png') ? 'png' : 'jpg'}` : name;
       if (to !== name) renamed[name] = to;
@@ -107,6 +107,7 @@ export async function writeReceipts(photos: Record<string, string>): Promise<Rec
     return renamed;
   } catch {
     discardReceipts(written);
+    release(Object.keys(photos)); // photos found already there are let go, never deleted
     throw new Error("Couldn't restore the receipt photos: this browser's storage is full. Nothing was changed.");
   }
 }

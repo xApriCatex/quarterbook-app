@@ -5,10 +5,11 @@ type Secret = typeof import('../secret.native');
 
 const mockChain = new Map<string, string>();
 const mockFiles = new Map<string, string>();
-const mockState = { writes: 'ok' as 'ok' | 'refused', fileFails: false, slow: new Map<string, number>() };
+const mockState = { writes: 'ok' as 'ok' | 'refused', fileFails: false, slow: new Map<string, number>(), readHangs: false, writeHangs: false };
 jest.mock('expo-secure-store', () => ({
-  getItemAsync: async (k: string) => mockChain.get(k) ?? null,
+  getItemAsync: (k: string) => (mockState.readHangs ? new Promise(() => {}) : Promise.resolve(mockChain.get(k) ?? null)),
   setItemAsync: async (k: string, v: string) => {
+    if (mockState.writeHangs) await new Promise(() => {});
     if (mockState.slow.has(v)) await new Promise(r => setTimeout(r, mockState.slow.get(v)));
     if (mockState.writes === 'refused') throw new Error('keychain busy');
     mockChain.set(k, v);
@@ -34,7 +35,7 @@ let secret!: Secret;
 beforeEach(() => {
   mockChain.clear();
   mockFiles.clear();
-  Object.assign(mockState, { writes: 'ok', fileFails: false, slow: new Map() });
+  Object.assign(mockState, { writes: 'ok', fileFails: false, slow: new Map(), readHangs: false, writeHangs: false });
   jest.useFakeTimers();
   jest.isolateModules(() => { secret = require('../secret.native'); });
 });
@@ -43,6 +44,20 @@ afterEach(() => jest.useRealTimers());
 const settle = async <T>(p: Promise<T>) => { await jest.runAllTimersAsync(); return p; };
 
 describe('the keychain on the phone', () => {
+  it('a keychain read that never answers gives up and lets the next write through (Codex build-2 read, finding 3)', async () => {
+    mockState.readHangs = true;
+    const read = secret.readSecret('applock');
+    const write = secret.writeSecret('applock', '0');
+    expect(await settle(read)).toBeUndefined(); // could not be read
+    mockState.readHangs = false;
+    expect(await settle(write)).toBe(true); // Delete everything can turn the lock off
+    expect(await settle(secret.readSecret('applock'))).toBe('0');
+  });
+  it('a keychain write that never answers goes to the spare file instead of waiting for ever', async () => {
+    mockState.writeHangs = true;
+    expect(await settle(secret.writeSecret('pro', '1'))).toBe(true);
+    expect(await settle(secret.readSecret('pro'))).toBe('1');
+  });
   it('a value the keychain refuses is kept in the spare file and read back after a restart', async () => {
     mockState.writes = 'refused';
     expect(await settle(secret.writeSecret('pro', '1'))).toBe(true);

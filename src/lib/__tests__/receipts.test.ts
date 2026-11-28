@@ -183,6 +183,26 @@ describe('receipt photos on the phone', () => {
   });
 });
 
+describe('a restore keeps the same photo already there safe until the book is saved (Codex build-2 read, finding 2)', () => {
+  it('a sweep while a later photo is still being written never removes the matching photo the restore reuses', async () => {
+    const r = phone();
+    await r.writeReceipts({ 'abc123def.jpg': 'AAA' });
+    r.release(['abc123def.jpg']); // an older restore, finished: no saved entry names this photo any more
+    const done = r.writeReceipts({ 'abc123def.jpg': 'AAA', 'zzz999yyy.jpg': 'BBB' });
+    expect(r.sweepReceipts(new Set())).toBe(0); // the tidy-up runs before the restored book is saved
+    await done;
+    expect(inFolder()).toContain('abc123def.jpg');
+    r.release(['abc123def.jpg', 'zzz999yyy.jpg']);
+  });
+  it('a failed restore never deletes the matching photo it found already there', async () => {
+    const r = phone();
+    await r.writeReceipts({ 'abc123def.jpg': 'AAA' });
+    mockFs.failWrite = true;
+    await expect(r.writeReceipts({ 'abc123def.jpg': 'AAA', 'zzz999yyy.jpg': 'BBB' })).rejects.toThrow();
+    expect(mockFs.files.get('doc:/receipts/abc123def.jpg')).toBe('AAA');
+  });
+});
+
 describe('43e: photos land under their real name only when complete', () => {
   it('a restore cut off part-way leaves no half photo under the real name, so the next restore writes it whole', async () => {
     const r = phone();

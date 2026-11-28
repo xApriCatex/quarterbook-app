@@ -42,7 +42,7 @@ export async function applyRestore(r: { data: Data; photos: Photos }): Promise<v
     if (mine !== bookCount()) throw new Error(OVERTAKEN);
     replaceAllData({ ...r.data, entries });
   } finally {
-    release(names);
+    release([...names, ...Object.keys(r.photos)]); // a renamed photo's old name was held too while it was compared
     tidyNow();
   }
 }

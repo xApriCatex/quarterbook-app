@@ -45,6 +45,9 @@ export function LockGate({ children }: { children: ReactNode }) {
     const sub = AppState.addEventListener('change', s => {
       if (s === 'inactive') { if (on.current) setPaused(true); return; }
       if (s === 'background') {
+        // Locked at once when the lock is known to be on: waiting for the keychain left a gap where the app came back
+        // and the cover lifted before the gate had locked (Codex build-2 read, finding 1). The read then only confirms.
+        if (on.current) setGate('locked');
         void lockIsOn().then(v => { on.current = v; if (v) setGate('locked'); });
         return;
       }

@@ -144,6 +144,9 @@ export async function writeReceipts(photos: Record<string, string>): Promise<Rec
       if (!isReceiptName(name)) continue;
       let to = name;
       if (new File(dir, name).exists) {
+        // Held from the first look, like a photo just written: a sweep while later photos are written must not remove a
+        // photo this restore will name (Codex build-2 read, finding 2). The caller's `release` lets it go after the save.
+        holding.add(name);
         // Rule 43m: a file of the same name is kept only when it holds the very same picture. A different picture (from
         // another phone's backup, say) is written under a new name, so neither photo replaces the other.
         if (await sameContents(new File(dir, name), data)) continue;
@@ -157,6 +160,7 @@ export async function writeReceipts(photos: Record<string, string>): Promise<Rec
     return renamed;
   } catch {
     discardReceipts(written);
+    release(Object.keys(photos)); // photos found already there are let go, never deleted
     throw new Error("Couldn't restore the receipt photos: there may be no room left on this phone. Nothing was changed.");
   }
 }

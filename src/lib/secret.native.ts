@@ -7,6 +7,14 @@
 import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 
+import { within } from './within';
+
+// Codex build-2 read, finding 3: one keychain call that never answers (a phone still locked after a restart) held this
+// key's queue, so every later write (turning the lock off after Delete everything, remembering Pro) waited for ever.
+// Each call now gives up after KEYCHAIN_MS: a read counts as unreadable, a write goes to the spare file.
+export const KEYCHAIN_MS = 8000;
+const NO_ANSWER = 'no answer';
+
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 const spare = (key: string) => new File(Paths.document, `.secret-${key}`);
 const spareTmp = (key: string) => new File(Paths.document, `.part-secret-${key}`);
@@ -63,8 +71,9 @@ export function readSecret(key: string): Promise<string | null | undefined> {
     if (s !== null) return s; // a value, or undefined: a spare that is there but unreadable never falls back to an older value
     for (let i = 0; i < 3; i++) {
       try {
-        return await SecureStore.getItemAsync(key);
-      } catch {
+        return await within(SecureStore.getItemAsync(key), KEYCHAIN_MS);
+      } catch (e) {
+        if ((e as Error).message === NO_ANSWER) return undefined; // asking again would only wait again
         await pause(150 * (i + 1));
       }
     }
@@ -77,7 +86,7 @@ export function writeSecret(key: string, value: string): Promise<boolean> {
   return inTurn(key, async () => {
     for (let i = 0; i < 3; i++) {
       try {
-        await SecureStore.setItemAsync(key, value);
+        await within(SecureStore.setItemAsync(key, value), KEYCHAIN_MS);
         // The keychain has it now: the spare copy goes, or (if it won't delete) is brought up to date, since it is read first.
         try {
           dropSpare(key);
@@ -85,7 +94,8 @@ export function writeSecret(key: string, value: string): Promise<boolean> {
         } catch {
           return writeSpare(key, value);
         }
-      } catch {
+      } catch (e) {
+        if ((e as Error).message === NO_ANSWER) break; // straight to the spare file: asking again would only wait again
         await pause(150 * (i + 1));
       }
     }

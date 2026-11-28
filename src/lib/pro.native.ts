@@ -178,6 +178,11 @@ function listen(kit: typeof IAP): boolean {
   return true;
 }
 
+// Codex build-2 read, finding 4: a first App Store connection that never answered was kept and waited on by every later
+// tap, so Buy and Restore stayed busy for the whole session. It now counts as "no store" after CONNECT_MS, and the next
+// tap tries again.
+export const CONNECT_MS = 15000;
+
 function connect(): Promise<boolean> {
   const kit = iap;
   if (!kit) return Promise.resolve(false);
@@ -185,7 +190,7 @@ function connect(): Promise<boolean> {
     const attempt = (async () => {
       try {
         // A store that refuses its listeners counts as no store (never a connection that stays broken for good).
-        return listen(kit) && (await kit.initConnection()) !== false;
+        return listen(kit) && (await within(kit.initConnection(), CONNECT_MS)) !== false;
       } catch {
         return false;
       }

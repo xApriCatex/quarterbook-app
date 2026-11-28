@@ -14,7 +14,6 @@ jest.mock('@/lib/lock', () => ({
   unlock: jest.fn(async () => mockUnlock),
 }));
 let mockUnlock = true;
-jest.mock('@/theme', () => ({ useC: () => ({ bg: '#fff' }) }));
 
 it('a slow lock read on the way to the background still covers the figures when the app comes back', async () => {
   const { AppState, Text } = require('react-native');
