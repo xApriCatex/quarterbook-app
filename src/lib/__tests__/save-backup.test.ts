@@ -15,14 +15,14 @@ jest.mock('../share', () => ({
 
 type Button = { text: string; onPress?: () => void };
 let answer: 'Cancel' | 'Save without them' = 'Cancel';
-const alert = jest.spyOn(Alert, 'alert');
+// Made fresh in each test: restoreMocks (APP-CHECKLIST 43fj) puts Alert.alert back after every test.
+let alert: jest.SpyInstance;
 
 beforeEach(() => {
   mockShares.length = 0;
   Object.assign(mockWipe, { duringRead: false });
   Object.assign(mockBackup, { missing: 0 });
-  alert.mockReset();
-  alert.mockImplementation((_t, _m, buttons) => { (buttons as Button[] | undefined)?.find(b => b.text === answer)?.onPress?.(); });
+  alert = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => { (buttons as Button[] | undefined)?.find(b => b.text === answer)?.onPress?.(); });
 });
 
 it('with every photo read, the backup is saved straight away with no question', async () => {

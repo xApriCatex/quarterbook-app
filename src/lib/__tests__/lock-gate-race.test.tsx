@@ -11,7 +11,7 @@ jest.mock('@/lib/lock', () => ({
     return new Promise<boolean>(r => mockPending.push(r)); // a slow keychain: answers only when the test says
   },
   onLockChange: (f: (on: boolean) => void) => { mockWatch = f; return () => {}; },
-  unlock: jest.fn(async () => mockUnlock),
+  unlock: async () => mockUnlock,
 }));
 let mockUnlock = true;
 let mockWatch: ((on: boolean) => void) | null = null;
