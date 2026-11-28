@@ -16,7 +16,7 @@ export type Category = {
   disallowable?: boolean; // HMRC doesn't let this reduce your tax
   disallowBox?: string; // where the part HMRC doesn't allow is reported (the whole amount, for client entertaining)
   disallowMtd?: string;
-  credit?: boolean; // not taken off profit: it earns a basic-rate (20%) tax reduction instead, within HMRC's limits (homes' mortgage interest)
+  credit?: boolean; // not taken off profit: it earns a basic-rate tax reduction instead (20% until 5 April 2027, then the higher property basic rate), within HMRC's limits (homes' mortgage interest)
 };
 
 export const CATEGORIES: Category[] = [

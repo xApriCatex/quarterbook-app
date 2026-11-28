@@ -80,8 +80,8 @@ export function quarterPack(d: Data, bs: Business[], taxYear: number): string {
   out.push(line(['Total', 'Profit (money in minus allowable expenses)', '', '', ...rows.flatMap(r => [plain(r.quarter.profit), plain(r.toDate.profit)])]));
   if (b.kind === 'property') {
     out.push(line([pct
-      ? `In ${taxYearLabel(taxYear)}, ${pct}% of mortgage interest (homes) was still an allowable cost: that part is in the allowable expenses and profit above (box 26). ${pct === 100 ? 'None of it goes' : 'The rest is not, and goes'} in box 44 for the basic-rate (20%) tax reduction, within HMRC limits.`
-      : 'Mortgage interest (homes) is not in the allowable expenses or profit: it usually earns a basic-rate (20%) tax reduction instead, within HMRC limits. Send it as residentialFinancialCost.']));
+      ? `In ${taxYearLabel(taxYear)}, ${pct}% of mortgage interest (homes) was still an allowable cost: that part is in the allowable expenses and profit above (box 26). ${pct === 100 ? 'None of it goes' : 'The rest is not, and goes'} in box 44 for the basic-rate tax reduction, within HMRC limits.`
+      : 'Mortgage interest (homes) is not in the allowable expenses or profit: it usually earns a basic-rate tax reduction instead, within HMRC limits. Send it as residentialFinancialCost.']));
   }
   out.push('');
   out.push(line(['If your turnover is under £90,000 a year, HMRC accepts one total for expenses (consolidatedExpenses) instead of each category.']));

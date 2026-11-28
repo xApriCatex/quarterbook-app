@@ -64,7 +64,7 @@ export default function Quarter() {
             <View style={st.rule} />
             <MoneyLine label={y.profit < 0 ? 'Loss' : 'Profit'} pence={Math.abs(y.profit)} strong />
             <Muted>This quarter: {'+' + fmtMoney(qt.in)} in, {'−' + fmtMoney(qt.out)} out, {qt.profit < 0 ? 'loss' : 'profit'} {fmtMoney(Math.abs(qt.profit))}</Muted>
-            {y.credit ? <Muted>Mortgage interest of {fmtMoney(y.credit)} is kept separately: it is not taken off profit, but usually earns a tax reduction of up to 20% of it (HMRC applies limits).</Muted> : null}
+            {y.credit ? <Muted>Mortgage interest of {fmtMoney(y.credit)} is kept separately: it is not taken off profit, but usually earns a tax reduction at the basic rate of tax (HMRC applies limits).</Muted> : null}
             {y.disallowed ? <Muted>Client entertaining of {fmtMoney(y.disallowed)} is recorded but doesn't reduce your profit.</Muted> : null}
           </Card>
         );
