@@ -6,6 +6,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 
 import { isPro, NEEDS_PRO } from './pro';
 import { readSecret, writeSecret } from './secret';
+import { within } from './within';
 
 const KEY = 'applock';
 export const NO_PASSCODE = 'Set up Face ID or a passcode in the iPhone\'s Settings first, then turn the app lock on.';
@@ -18,23 +19,6 @@ export function onLockChange(f: (on: boolean) => void): () => void {
 }
 
 export const LOCK_READ_MS = 8000;
-function within<T>(p: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((res, rej) => {
-    const t = setTimeout(() => rej(new Error('no answer')), ms);
-    (t as { unref?: () => void }).unref?.();
-    p.then(
-      v => {
-        clearTimeout(t);
-        res(v);
-      },
-      e => {
-        clearTimeout(t);
-        rej(e);
-      },
-    );
-  });
-}
-
 export const LOCK_SAVE_FAILED = "Couldn't change the app lock just now. Try again.";
 
 /**

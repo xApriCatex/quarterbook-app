@@ -7,6 +7,7 @@ import { AppState } from 'react-native';
 
 import { CHECK_FAILED, NO_STORE, type ProState, type RestoreResult, SKU, STORE_MISSING, WAITING } from './pro-common';
 import { readSecret, writeSecret } from './secret';
+import { within } from './within';
 
 export { FREE_FOREVER, NEEDS_PRO, PRO_FEATURES, type ProState, type RestoreResult, SKU } from './pro-common';
 
@@ -205,7 +206,8 @@ export async function startPro() {
   startedOnce = true;
   const seen = changes;
   // The remembered answer only fills the gap before the first check; anything newer wins.
-  const cached = await readSecret(CACHE_KEY);
+  // Rule 43fa: a keychain that never answers counts as unread, so the App Store check still runs.
+  const cached = await within(readSecret(CACHE_KEY), 8000).catch(() => undefined);
   keychainFailed = cached === undefined;
   // Rule 42a: a copy of the app built without the App Store part never unlocks, not even from a remembered purchase.
   if (cached === '1' && seen === changes && answered === 0 && iap) set({ status: 'owned' });
