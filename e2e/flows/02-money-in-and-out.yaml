@@ -64,7 +64,7 @@ name: Money out and money in change the quarter
     timeout: 15000
 - assertVisible: "Money out: .£12\\.50"
 - assertVisible: "Profit: £237\\.50"
-- assertVisible: "This quarter: \\+£250\\.00 in, .£12\\.50 out"
+- assertVisible: "This quarter: \\+£250\\.00 in, .£12\\.50 out, profit £237\\.50"
 # 25% of £237.50, whichever way the half penny is rounded.
 - assertVisible: "Set aside \\(25% of profit\\): £59\\.3[78]"
 - assertVisible: "Mrs Patel, .*money in \\+£250\\.00"
