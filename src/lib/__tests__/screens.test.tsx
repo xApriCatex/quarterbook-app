@@ -66,3 +66,24 @@ describe('rule 41l: notices are spoken on iOS, where accessibilityLiveRegion doe
     expect(say).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('43bm: a blocked save is visible on screen', () => {
+  const Settings = require('../../app/settings').default;
+  const Welcome = require('../../app/welcome').default;
+  const Mileage = require('../../app/mileage').default;
+  const Businesses = require('../../app/businesses').default;
+
+  it.each([['Entries', Entries], ['Export', Export], ['Settings', Settings], ['Welcome', Welcome], ['Mileage', Mileage], ['Income sources', Businesses]])('%s shows one warning and Try again after a refused save', async (_name, Route) => {
+    await act(async () => store.replaceAllData(book([B('b1', 'Plumbing')], [])));
+    const fail = jest.spyOn(globalThis.localStorage, 'setItem').mockImplementation(() => { throw new Error('disk full'); });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(() => store.setSetting('haptics', true)).toThrow();
+    fail.mockRestore();
+    warn.mockRestore();
+    await render(<Route />);
+    expect(screen.getAllByText(/Couldn't save/)).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    await act(async () => store.setSetting('haptics', true));
+    expect(screen.queryByText(/Couldn't save/)).toBeNull();
+  });
+});

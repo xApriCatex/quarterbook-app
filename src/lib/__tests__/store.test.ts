@@ -140,6 +140,49 @@ test('damaged stored data: good rows shown, a copy kept aside, and the next save
   expect(ls.getItem(RESCUE)).toBe(text);
 });
 
+test('43bp/43dt: zero bytes are unreadable and ordinary saves cannot replace damaged rows', () => {
+  const empty = start('');
+  expect(empty.db.loadProblem()).toBe(1);
+  expect(() => empty.store.setSetting('haptics', false)).toThrow(/open your saved records/);
+  expect(ls.getItem(KEY)).toBe('');
+  const d = good();
+  const raw = JSON.stringify({ ...d, entries: [...d.entries, false] });
+  const damaged = start(raw);
+  expect(damaged.store.getData().entries).toHaveLength(d.entries.length);
+  expect(() => damaged.store.setSetting('haptics', false)).toThrow(/open your saved records/);
+  expect(ls.getItem(KEY)).toBe(raw);
+  damaged.store.deleteEverything();
+  expect(saved().entries).toEqual([]);
+});
+
+test('43do: pressing an earlier Undo cannot bring back a later deletion', () => {
+  const { store } = start(JSON.stringify(good()));
+  store.removeEntry('e1');
+  const first = store.recentlyDeleted(Date.now())!;
+  store.removeEntry('e2');
+  const next = store.recentlyDeleted(Date.now())!;
+  store.undoDelete(first);
+  expect(saved().entries.map((e: { id: string }) => e.id)).not.toContain('e2');
+  store.undoDelete(next);
+  expect(saved().entries.map((e: { id: string }) => e.id)).toContain('e2');
+});
+
+test('43dm/43dw: a replaced row with the same id and timestamp is protected from an old confirmation', () => {
+  const { store } = start(JSON.stringify(good()));
+  const old = store.getData().entries[0];
+  store.replaceAllData({ ...store.getData(), entries: [{ ...old, title: 'Restored' }] });
+  expect(() => store.removeEntry(old.id, old)).toThrow(store.CHANGED_SINCE);
+  expect(store.getData().entries[0].title).toBe('Restored');
+});
+
+test('43dm: a whole-book confirmation cannot delete new data added since the draw', () => {
+  const { store } = start(JSON.stringify(good()));
+  const drawn = store.getData();
+  const entry = store.saveEntry(input);
+  expect(() => store.deleteEverything(drawn)).toThrow(store.CHANGED_SINCE);
+  expect(store.getData().entries).toContain(entry);
+});
+
 test('stored text that is not JSON at all is kept aside and the book starts empty, with the notice', () => {
   const { store, db } = start('{"businesses":[{"id":"b1"');
   expect(db.loadProblem()).toBe(1);
