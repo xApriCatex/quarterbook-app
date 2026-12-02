@@ -5,6 +5,8 @@ import type { TableName } from './tables';
 const KEY = 'quarterbook.v1';
 /** Where a copy of stored data that couldn't be read is kept, so the next save doesn't wipe it for good. */
 export const RESCUE_KEY = 'quarterbook.v1.unreadable';
+const RESCUE_MAIN = `${RESCUE_KEY}.main`;
+const RESCUES = [RESCUE_KEY, RESCUE_MAIN];
 export const SAVE_FAILED = "Couldn't save: there's no room left on this device. Nothing was changed. Free up some space and try again.";
 const LISTS: Record<TableName, 'businesses' | 'entries' | 'trips'> = { business: 'businesses', entry: 'entries', trip: 'trips' };
 
@@ -15,18 +17,39 @@ function storage(): Storage | undefined {
   try { return globalThis.localStorage ?? undefined; } catch { return undefined; }
 }
 
-function read(): Data {
-  const raw = storage()?.getItem(KEY);
-  problem = 0;
-  if (raw == null) return empty();
+function decode(raw: string) {
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { parsed = undefined; }
-  const { data, bad } = parsed === undefined ? { data: empty(), bad: 1 } : checkData(parsed);
-  if (bad) {
-    problem = Math.max(problem, bad);
-    try { if (!storage()?.getItem(RESCUE_KEY)) storage()?.setItem(RESCUE_KEY, raw); } catch { /* nowhere to keep it */ }
-  }
-  return data;
+  return { ...checkData(parsed), completeShape: !!parsed && typeof parsed === 'object'
+    && Array.isArray((parsed as Data).businesses) && Array.isArray((parsed as Data).entries) };
+}
+
+function read(): Data {
+  const s = storage();
+  const raw = s?.getItem(KEY);
+  problem = 0;
+  if (raw == null || !s) return empty();
+  const main = decode(raw);
+  problem = main.bad;
+  if (!main.bad) return main.data;
+
+  // Never write over a damaged primary until its bytes are kept and a whole spare is available.
+  let recovered: Data | undefined;
+  try {
+    const copies = RESCUES.map(key => s.getItem(key));
+    const good = copies.find(copy => copy !== null && !decode(copy).bad);
+    if (!main.completeShape && good != null) recovered = decode(good).data;
+    if (!copies.includes(raw)) {
+      const slot = copies.indexOf(null);
+      if (slot === -1) return recovered ?? main.data;
+      s.setItem(RESCUES[slot], raw);
+    }
+    if (recovered && good != null) {
+      s.setItem(KEY, good); // localStorage replaces one key atomically; the spare is never touched
+      problem = 0;
+    }
+  } catch { /* the primary and any existing spare stay in place */ }
+  return recovered ?? main.data;
 }
 
 function write(d: Data) {
@@ -39,7 +62,7 @@ function write(d: Data) {
  *  deletes photos. Null when the stored text can't be read: then nothing is deleted. */
 export function storedReceipts(): Set<string> | null {
   const names = new Set<string>();
-  for (const key of [KEY, RESCUE_KEY]) {
+  for (const key of [KEY, ...RESCUES]) {
     const raw = storage()?.getItem(key);
     if (raw === null || raw === undefined) continue;
     let parsed: unknown;
@@ -96,7 +119,7 @@ export function retryCleanup() {
   try {
     const s = storage();
     if (!s) return false;
-    s.removeItem(RESCUE_KEY);
+    for (const key of RESCUES) s.removeItem(key);
     cleanupOwed = false;
   } catch { /* the book is already saved; leave the cleanup owed */ }
   return !cleanupOwed;
