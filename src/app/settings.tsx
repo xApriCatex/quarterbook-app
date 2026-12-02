@@ -10,7 +10,7 @@ import { Body, Chip, Chips, Group, H2, Muted, Row, Screen, SwitchRow } from '@/c
 import { readBackup } from '@/lib/backup';
 import { applyRestore } from '@/lib/files';
 import { lockIsOn, setLock } from '@/lib/lock';
-import { NEEDS_PRO, usePro } from '@/lib/pro';
+import { isPro, NEEDS_PRO, usePro } from '@/lib/pro';
 import { clearFiles, pickText } from '@/lib/share';
 import { deleteEverything, setSetting, useData } from '@/lib/store';
 import { tidyNow } from '@/lib/tidy';
@@ -29,7 +29,7 @@ export default function Settings() {
   useEffect(() => { void lockIsOn().then(on => { if (!touched.current) setLocked(on); }).catch(() => undefined); }, []);
 
   const changeLock = async (on: boolean) => {
-    if (on && !pro) { router.push('/pro'); notify('Quarterbook Pro', NEEDS_PRO.lock); return; }
+    if (on && !isPro()) { router.push('/pro'); notify('Quarterbook Pro', NEEDS_PRO.lock); return; }
     try { if (await setLock(on)) { touched.current = true; setLocked(on); } } catch (e) { notify("Couldn't change the app lock", (e as Error).message); }
   };
 
@@ -40,7 +40,7 @@ export default function Settings() {
       const r = readBackup(text, today());
       const next = r.data;
       if (await confirm('Restore this backup?', `It has ${next.entries.length} entries. It replaces everything in Quarterbook now (${n} entries).`, 'Restore')) {
-        await applyRestore(r);
+        await applyRestore(r, d);
         notify('Restored', `${next.entries.length} entries are back.`);
       }
     } catch (err) {
@@ -51,7 +51,7 @@ export default function Settings() {
   const wipe = async () => {
     if (!(await confirm('Delete everything?', `This removes all ${n} entries and your income sources from this phone. Save a backup first if you might need them; HMRC expects records to be kept for at least 5 years after the 31 January deadline for each tax year. Files you already shared or saved elsewhere are not touched.`, 'Continue'))) return;
     if (await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything')) {
-      if (attempt(() => deleteEverything(), "Couldn't delete")) {
+      if (attempt(() => deleteEverything(d), "Couldn't delete")) {
         clearFiles();
         tidyNow(); // the receipt photos go too (any that won't delete now go at the next tidy-up)
         // QA M8: the privacy page promises the wipe turns the app lock off, so a lock that stays on is said, never hidden.

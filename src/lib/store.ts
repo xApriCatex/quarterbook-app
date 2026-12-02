@@ -13,8 +13,22 @@ export const SAVE_FAILED = "Couldn't save: there may be no room left on this pho
 /** Runs a storage step; any failure comes back as one plain-English message, before the screens change. */
 function store<T>(step: () => T): T {
   if (readFailed && !retryRead()) throw new Error(READ_FAILED);
+  if (db.loadProblem()) throw new Error(READ_FAILED);
   if (justRecovered) { justRecovered = false; throw new Error(READ_BACK); } // the action was worked out on the empty stand-in
-  try { return step(); } catch (e) { console.warn('storage', e); throw new Error(SAVE_FAILED); }
+  return write(step);
+}
+
+function write<T>(step: () => T): T {
+  try {
+    const result = step();
+    setNotice({ saveFailed: false });
+    return result;
+  } catch (e) {
+    console.warn('storage', e);
+    setNotice({ saveFailed: true });
+    changed();
+    throw new Error(SAVE_FAILED);
+  }
 }
 
 /** When the saved records can't be opened at all, the app shows an empty stand-in but saves nothing over the real ones. */
@@ -40,17 +54,20 @@ const listeners = new Set<() => void>();
 
 /** Tries the read again; on success the real records replace the stand-in. */
 export function retryRead(): boolean {
-  if (!readFailed) return true;
-  try { data = sorted(db.loadAll()); } catch { return false; }
-  readFailed = false; justRecovered = true;
-  setNotice({ readFailed: false, problem: db.loadProblem() });
-  listeners.forEach(l => l());
-  return true;
+  if (!readFailed && !db.loadProblem()) return true;
+  let next: Data;
+  try { next = sorted(db.loadAll()); } catch { return false; }
+  justRecovered = readFailed && !db.loadProblem();
+  readFailed = false;
+  setNotice({ readFailed: false, problem: db.loadProblem(), deleted: null });
+  commit(next);
+  return !db.loadProblem();
 }
 
+const changed = () => listeners.forEach(l => l());
 function commit(next: Partial<Data>) {
   data = { ...data, ...next };
-  listeners.forEach(l => l());
+  changed();
 }
 
 function subscribe(l: () => void) {
@@ -66,7 +83,7 @@ export const onChange = (l: () => void) => subscribe(l);
  * records could not be read: the stand-in book names no photos, and treating that as "none in use" would delete them all.
  */
 export function receiptsInUse(now = Date.now()): Set<string> | null {
-  if (readFailed) return null;
+  if (readFailed || notice.saveFailed) return null;
   // What the saved file itself points at, read now: a row kept out of the screens as damaged still owns its photos.
   let names: Set<string> | null;
   try { names = db.storedReceipts(); } catch (e) { console.warn('storage read (receipts)', e); return null; }
@@ -90,8 +107,9 @@ export const unreadableAtStart = () => db.loadProblem();
 
 // What the message bar shows. Kept as one value that is replaced on every change, so a screen can select it
 // (useNotices) instead of calling into the store while it draws.
-type Notice = { deleted: { entry: Entry; at: number } | null; flash: { text: string; at: number } | null; problem: number; readFailed: boolean };
-let notice: Notice = { deleted: null, flash: null, problem: readFailed ? 0 : db.loadProblem(), readFailed };
+type Deletion = { entry: Entry; at: number };
+type Notice = { deleted: Deletion | null; flash: { text: string; at: number } | null; problem: number; readFailed: boolean; saveFailed: boolean };
+let notice: Notice = { deleted: null, flash: null, problem: readFailed ? 0 : db.loadProblem(), readFailed, saveFailed: false };
 function setNotice(n: Partial<Notice>) { notice = { ...notice, ...n }; }
 
 export function useNotices(): Notice {
@@ -101,7 +119,7 @@ export function useNotices(): Notice {
 /** The "some saved data couldn't be read" bar has been read and dismissed. */
 export function dismissProblem() {
   setNotice({ problem: 0 });
-  commit({});
+  changed();
 }
 
 // ---- businesses ----
@@ -173,10 +191,10 @@ export const CHANGED_SINCE = "That record changed since you asked to delete it (
  * `confirmed` is the `updatedAt` of the record the person agreed to delete: if the record is no longer that one (replaced by
  * a restore with the same id, or edited), nothing is deleted and CHANGED_SINCE is thrown.
  */
-export function removeEntry(id: string, confirmed?: number) {
+export function removeEntry(id: string, confirmed?: number | Entry) {
   const entry = data.entries.find(x => x.id === id);
   if (!entry) return;
-  if (confirmed !== undefined && entry.updatedAt !== confirmed) throw new Error(CHANGED_SINCE);
+  if (confirmed !== undefined && (typeof confirmed === 'number' ? entry.updatedAt !== confirmed : entry !== confirmed)) throw new Error(CHANGED_SINCE);
   store(() => db.del('entry', id));
   setNotice({ deleted: { entry, at: Date.now() }, flash: null });
   commit({ entries: data.entries.filter(x => x.id !== id) });
@@ -197,10 +215,11 @@ export function recentlyDeleted(now: number, withinMs = 8000) {
   return d && fresh(d.at, now, withinMs) ? d : null;
 }
 
-export function undoDelete() {
-  const entry = notice.deleted?.entry;
+export function undoDelete(token = notice.deleted) {
+  if (!token || token !== recentlyDeleted(Date.now())) return;
+  const entry = token.entry;
   // Nothing to bring back if its income source has gone since (a restore or "delete everything" in between).
-  if (!entry || !data.businesses.some(b => b.id === entry.businessId)) { setNotice({ deleted: null }); commit({}); return; }
+  if (data.entries.some(e => e.id === entry.id) || !data.businesses.some(b => b.id === entry.businessId)) { setNotice({ deleted: null }); changed(); return; }
   store(() => db.put('entry', entry));
   setNotice({ deleted: null });
   commit({ entries: [...data.entries, entry].sort(byNewest) });
@@ -209,7 +228,7 @@ export function undoDelete() {
 /** A short message for the bar on the main screens ("Saved −£12.50 · Repairs and maintenance"). */
 export function setFlash(text: string) {
   setNotice({ flash: { text, at: Date.now() }, deleted: null });
-  commit({});
+  changed();
 }
 
 export function lastFlash(now: number, withinMs = 5000) {
@@ -236,10 +255,10 @@ export function saveTrip(input: TripInput, id?: string): Trip {
   return t;
 }
 
-export function removeTrip(id: string, confirmed?: number) {
+export function removeTrip(id: string, confirmed?: number | Trip) {
   const trip = data.trips.find(t => t.id === id);
   if (!trip) return;
-  if (confirmed !== undefined && trip.updatedAt !== confirmed) throw new Error(CHANGED_SINCE); // QA re-read R7
+  if (confirmed !== undefined && (typeof confirmed === 'number' ? trip.updatedAt !== confirmed : trip !== confirmed)) throw new Error(CHANGED_SINCE);
   store(() => db.del('trip', id));
   commit({ trips: data.trips.filter(t => t.id !== id) });
 }
@@ -265,9 +284,12 @@ export function replaceAllData(next: Data) {
 }
 
 /** Deletes the whole book and every copy the app keeps of it (the preview's damaged-data copy; SQLite's leftover pages). */
-export function deleteEverything() {
+export function deleteEverything(confirmed?: Data) {
+  if (confirmed && confirmed !== data) throw new Error(CHANGED_SINCE);
   const next = blank();
-  store(() => db.wipe(next));
+  // A confirmed reset may clear damaged rows. Ordinary saves leave them in place.
+  if (readFailed || justRecovered) store(() => db.wipe(next));
+  else write(() => db.wipe(next));
   books++;
   setNotice({ deleted: null, flash: null, problem: 0 });
   commit(next);

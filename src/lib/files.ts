@@ -6,7 +6,7 @@ import { type Business, type Data, isReceiptName } from './model';
 import { sharePdf } from './pdf';
 import { isPro, NEEDS_PRO } from './pro';
 import { readReceipts, release, writeReceipts } from './receipts';
-import { bookCount, getData, replaceAllData } from './store';
+import { getData, replaceAllData } from './store';
 import { tidyNow } from './tidy';
 import { yearEndHtml, yearEndName } from './yearend';
 
@@ -27,10 +27,10 @@ export async function backupText(): Promise<{ text: string; missing: number }> {
  * that isn't there; if the book can't be saved, the photos just written are removed by the tidy-up and nothing changed.
  * Never asks for Pro: a restored book keeps every source, trip and photo it had.
  */
-export const OVERTAKEN = "The book was replaced or deleted while that backup's photos were being copied, so the backup wasn't restored. Nothing else was changed: restore it again if you still want it.";
+export const OVERTAKEN = "The book changed while you were restoring that backup, so the backup wasn't restored. Restore it again if you still want it.";
 
-export async function applyRestore(r: { data: Data; photos: Photos }): Promise<void> {
-  const mine = bookCount();
+export async function applyRestore(r: { data: Data; photos: Photos }, confirmed = getData()): Promise<void> {
+  if (confirmed !== getData()) throw new Error(OVERTAKEN);
   const renamed = await writeReceipts(r.photos);
   const entries = Object.keys(renamed).length
     ? r.data.entries.map(e => (e.receipts ? { ...e, receipts: e.receipts.map(n => renamed[n] ?? n) } : e))
@@ -38,7 +38,7 @@ export async function applyRestore(r: { data: Data; photos: Photos }): Promise<v
   try {
     // QA re-read R7: Delete everything (or another restore) finished while the photos were written: this older restore
     // must not bring the book back over it.
-    if (mine !== bookCount()) throw new Error(OVERTAKEN);
+    if (confirmed !== getData()) throw new Error(OVERTAKEN);
     replaceAllData({ ...r.data, entries });
   } finally {
     // Exactly the holds writeReceipts took: each photo's name once, plus the new name of a renamed one (holds are counted).

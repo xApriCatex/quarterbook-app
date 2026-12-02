@@ -47,7 +47,7 @@ export default function Mileage() {
   const del = useCallback(async (trip: Trip) => {
     if (await confirm('Delete this trip?', `${fmtMiles(trip.tenths)} on ${fmtDate(trip.date)}.`, 'Delete')) {
       // QA M10: a delete that failed keeps the trip, so the changes typed into it stay open too.
-      if (attempt(() => removeTrip(trip.id, trip.updatedAt)) && editingNow.current?.id === trip.id) {
+      if (attempt(() => removeTrip(trip.id, trip)) && editingNow.current?.id === trip.id) {
         setEditing(null); setMiles(''); setPurpose(''); setDate(today()); setBizId(null);
       }
     }

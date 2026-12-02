@@ -17,7 +17,8 @@ function storage(): Storage | undefined {
 
 function read(): Data {
   const raw = storage()?.getItem(KEY);
-  if (!raw) return empty();
+  problem = 0;
+  if (raw == null) return empty();
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { parsed = undefined; }
   const { data, bad } = parsed === undefined ? { data: empty(), bad: 1 } : checkData(parsed);
@@ -30,7 +31,7 @@ function read(): Data {
 
 function write(d: Data) {
   const s = storage();
-  if (!s) return; // no storage at all (private window): the preview forgets on reload
+  if (!s) throw new Error(SAVE_FAILED);
   try { s.setItem(KEY, JSON.stringify(d)); } catch { throw new Error(SAVE_FAILED); }
 }
 
@@ -40,7 +41,7 @@ export function storedReceipts(): Set<string> | null {
   const names = new Set<string>();
   for (const key of [KEY, RESCUE_KEY]) {
     const raw = storage()?.getItem(key);
-    if (!raw) continue;
+    if (raw === null || raw === undefined) continue;
     let parsed: unknown;
     try { parsed = JSON.parse(raw); } catch { return null; }
     const entries = (parsed as { entries?: unknown } | null)?.entries;
