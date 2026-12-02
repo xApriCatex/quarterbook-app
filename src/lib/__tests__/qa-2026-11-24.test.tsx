@@ -153,6 +153,27 @@ it.each([{}, { id: 'gone' }])('43bs/43bm: an Add route without its record offers
   expect(screen.getAllByText(/Couldn't save/)).toHaveLength(1);
 });
 
+it('43dr/43dp: an Add save warns while its photo is copying and cannot overwrite a newer row', async () => {
+  jest.useFakeTimers();
+  try {
+    const entry = E('b1', '2026-10-10', 'se.turnover', 10000);
+    store.replaceAllData(book([B('b1', 'Plumbing')], [entry]));
+    mockParams = { id: entry.id };
+    let finish!: (files: string[]) => void;
+    mockKeep.next = new Promise(resolve => { finish = resolve; });
+    await render(<Add />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    await act(async () => { await jest.advanceTimersByTimeAsync(3000); });
+    expect(screen.getByText(store.SAVING)).toBeTruthy();
+    const replacement = { ...entry, amount: 99999 };
+    await act(async () => store.replaceAllData({ ...store.getData(), entries: [replacement] }));
+    await act(async () => { finish(['kept1234.jpg']); });
+    expect(mockDiscarded).toEqual([['kept1234.jpg']]);
+    expect(store.getData().entries[0]).toBe(replacement);
+    expect(screen.queryByText(store.SAVING)).toBeNull();
+  } finally { jest.useRealTimers(); }
+});
+
 describe('QA C4: homes\' mortgage interest follows the rules of its own tax year', () => {
   it('2019-20 still took 25% off profit; the other 75% is the tax reduction part', () => {
     const es = [E('p1', '2019-06-01', 'pr.rent', 100000), E('p1', '2019-06-02', 'pr.mortgage', 40000, 'out')];

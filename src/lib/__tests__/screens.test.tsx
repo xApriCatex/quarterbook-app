@@ -73,6 +73,16 @@ describe('43bm: a blocked save is visible on screen', () => {
   const Mileage = require('../../app/mileage').default;
   const Businesses = require('../../app/businesses').default;
 
+  it('43dz: the shared warning stays up for a failed cleanup and Try again actually runs it', async () => {
+    const job = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    store.runCleanup('test wipe', job);
+    await render(<Settings />);
+    expect(screen.getByText(/remove some old copies/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(job).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/remove some old copies/)).toBeNull();
+  });
+
   it.each([['Entries', Entries], ['Export', Export], ['Settings', Settings], ['Welcome', Welcome], ['Mileage', Mileage], ['Income sources', Businesses]])('%s shows one warning and Try again after a refused save', async (_name, Route) => {
     await act(async () => store.replaceAllData(book([B('b1', 'Plumbing')], [])));
     const fail = jest.spyOn(globalThis.localStorage, 'setItem').mockImplementation(() => { throw new Error('disk full'); });
