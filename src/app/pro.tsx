@@ -43,9 +43,18 @@ export default function Pro() {
 
       {!p.pro ? (
         <View style={{ gap: 10 }}>
-          <Body>{p.price ? `${p.price}, paid once. No subscription.` : 'One payment, no subscription. The price is shown by the App Store when you tap below.'}</Body>
-          <Button label={p.busy ? 'Waiting for the App Store…' : p.price ? `Get Pro for ${p.price}` : 'Get Pro'} onPress={() => void buy()} disabled={p.busy || p.status === 'waiting'} big
-            hint="Opens Apple's purchase sheet" />
+          {p.product === 'ready' && p.price ? (
+            <>
+              <Body>{`${p.price}, paid once. No subscription.`}</Body>
+              <Button label={p.busy ? 'Waiting for the App Store…' : `Get Pro for ${p.price}`} onPress={() => void buy()} disabled={p.busy || p.status === 'waiting'} big
+                hint="Opens Apple's purchase sheet" />
+            </>
+          ) : p.product === 'failed' ? (
+            <>
+              <Body>Couldn't load the App Store price.</Body>
+              <Button label="Try again" onPress={() => void loadPrice()} />
+            </>
+          ) : <Body>Loading the App Store price…</Body>}
           {p.error ? <Muted accessibilityLiveRegion="polite">{p.error}</Muted> : null}
         </View>
       ) : null}

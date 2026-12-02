@@ -11,6 +11,12 @@ let mockWritesRefused = false; // reads work, every write is refused
 jest.mock('../secret', () => ({
   readSecret: async (k: string) => (mockKeychain === 'broken' ? undefined : (mockSecrets.get(k) ?? null)),
   writeSecret: async (k: string, v: string) => { if (mockKeychain === 'broken' || mockWritesRefused) return false; mockSecrets.set(k, v); return true; },
+  readPurchaseSecret: async () => (mockKeychain === 'broken' ? undefined : (mockSecrets.get('pro') ?? null)),
+  writePurchaseSecret: async (v: string) => {
+    const saved = mockKeychain !== 'broken' && !mockWritesRefused;
+    if (saved) mockSecrets.set('pro', v);
+    return { saved, complete: saved };
+  },
 }));
 
 type P = { productId: string; purchaseState?: string; revocationDateIOS?: number };
@@ -99,7 +105,7 @@ describe('Pro on the phone', () => {
     expect(pro.isPro()).toBe(true);
     expect(kit.finished).toBe(1);
     await tick();
-    expect(mockSecrets.get('pro')).toBe('1');
+    expect(mockSecrets.get('pro')).toMatch(/^1:\d+$/);
   });
   it('a purchase of some other product unlocks nothing', async () => {
     const pro = load();
@@ -203,7 +209,7 @@ describe('Pro on the phone', () => {
     await pro.startPro();
     expect(pro.isPro()).toBe(false);
     await tick();
-    expect(mockSecrets.get('pro')).toBe('0');
+    expect(mockSecrets.get('pro')).toMatch(/^0:\d+$/);
   });
   it('rule 40z: a purchase approved elsewhere shows when the app comes back to the front', async () => {
     const pro = load();
@@ -312,7 +318,7 @@ describe('QA sweep 2026-11-24: purchase answers that arrive late or fail to save
     kit.checkFails = true; // offline: this check can't confirm anything itself
     await pro.refresh();
     await tick();
-    expect(mockSecrets.get('pro')).toBe('1');
+    expect(mockSecrets.get('pro')).toMatch(/^1:\d+$/);
   });
   it('H4: an older "owned" answer that arrives after a newer refund does not turn Pro back on', async () => {
     mockSecrets.set('pro', '1');
@@ -332,7 +338,7 @@ describe('QA sweep 2026-11-24: purchase answers that arrive late or fail to save
     await older;
     await tick();
     expect(pro.isPro()).toBe(false);
-    expect(mockSecrets.get('pro')).toBe('0');
+    expect(mockSecrets.get('pro')).toMatch(/^0:\d+$/);
   });
   it('H5: Restore that finds no purchase also turns off a Pro this account no longer owns, so screen and message agree', async () => {
     mockSecrets.set('pro', '1');
@@ -344,9 +350,9 @@ describe('QA sweep 2026-11-24: purchase answers that arrive late or fail to save
     expect(await pro.restore()).toBe('none');
     expect(pro.isPro()).toBe(false);
     await tick();
-    expect(mockSecrets.get('pro')).toBe('0');
+    expect(mockSecrets.get('pro')).toMatch(/^0:\d+$/);
   });
-  it('M1: the price is asked again when the app comes back to the front, and an old price stays only while there is no answer', async () => {
+  it('M1: the price is asked again on foreground and cleared when the App Store does not answer', async () => {
     const pro = load();
     await pro.startPro();
     expect(pro._state().price).toBe('£19.99');
@@ -356,7 +362,7 @@ describe('QA sweep 2026-11-24: purchase answers that arrive late or fail to save
     expect(pro._state().price).toBe('£24.99');
     kit.products = 'throws';
     await pro.loadPrice();
-    expect(pro._state().price).toBe('£24.99');
+    expect(pro._state()).toMatchObject({ price: null, product: 'failed' });
     kit.products = [];
     await pro.loadPrice();
     expect(pro._state().price).toBeNull();
@@ -390,7 +396,7 @@ describe('purchase answers in any order (re-read of the 2026-11-24 fixes)', () =
     await newer;
     await tick();
     expect(pro.isPro()).toBe(false);
-    expect(mockSecrets.get('pro')).toBe('0');
+    expect(mockSecrets.get('pro')).toMatch(/^0:\d+$/);
   });
   it('a refund still ends Pro when Restore could not sync with Apple (and Restore says it failed, not "none")', async () => {
     mockSecrets.set('pro', '1');
@@ -500,21 +506,22 @@ describe('43bj, 43bq and 43bu: current offer and durable Pro', () => {
 });
 
 describe('Codex build-2 read, finding 4', () => {
-  it('an App Store connection that never answers frees Buy and Restore after a time limit, and the next tap tries again', async () => {
+  it('an App Store connection that never answers times out for pricing and Restore, and a fresh offer allows Buy', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
     try {
       kit.connects = 'hangs';
       const pro = load();
-      const tap = pro.buy();
-      expect(pro._state().busy).toBe(true);
+      const tap = pro.loadPrice();
+      expect(pro._state().product).toBe('loading');
       await jest.advanceTimersByTimeAsync(pro.CONNECT_MS + 1);
       await tap;
-      expect(pro._state()).toMatchObject({ busy: false, error: expect.any(String) });
+      expect(pro._state()).toMatchObject({ busy: false, product: 'failed', price: null });
       const again = pro.restore();
       await jest.advanceTimersByTimeAsync(pro.CONNECT_MS + 1);
       await expect(again).resolves.toBe('failed');
       expect(pro._state().busy).toBe(false);
-      kit.connects = true; // the App Store answers now: the next tap opens Apple's sheet
+      kit.connects = true;
+      await pro.loadPrice();
       await pro.buy();
       expect(kit.sheets).toBe(1);
     } finally {
