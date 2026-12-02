@@ -570,3 +570,29 @@ describe('rule sweep 2026-11-25', () => {
     expect(screen.getByLabelText('Screwfix · plumbing (2)')).toBeTruthy();
   });
 });
+
+describe('check of the 2026-12-02 rule pass: fixes no earlier test caught', () => {
+  it('43dm/43dw: a trip replaced (same id, same time stamp) while its delete was being confirmed is not deleted', async () => {
+    const t = { ...T('t1', 'b1', 120, '2026-06-02'), updatedAt: 5 };
+    store.replaceAllData(book([B('b1', 'Plumbing')], [], [t]));
+    await render(<Mileage />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Change' }));
+    (Alert.alert as jest.Mock).mockImplementation((_title, _msg, buttons) => {
+      store.replaceAllData(book([B('b1', 'Plumbing')], [], [{ ...t, tenths: 999 }])); // a restore lands under the dialog
+      buttons?.find((b: { style?: string }) => b.style === 'destructive')?.onPress?.();
+    });
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Delete' })); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(store.getData().trips.map(x => x.tenths)).toEqual([999]);
+  });
+
+  it('43bm: the category list inside Add shows the save warning too', async () => {
+    mockFull = true;
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(() => store.setSetting('haptics', true)).toThrow();
+    await render(<Add />);
+    await fireEvent.press(screen.getByRole('button', { name: /^Category:/ }));
+    expect(screen.queryByRole('button', { name: /^Category:/ })).toBeNull(); // the list replaced the form
+    expect(screen.getAllByText(/Couldn't save/)).toHaveLength(1);
+  });
+});
