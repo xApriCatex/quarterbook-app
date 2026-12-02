@@ -68,10 +68,12 @@ describe('rule 41l: notices are spoken on iOS, where accessibilityLiveRegion doe
 });
 
 describe('43bm: a blocked save is visible on screen', () => {
+  const Quarter = require('../../app/(tabs)/index').default;
   const Settings = require('../../app/settings').default;
   const Welcome = require('../../app/welcome').default;
   const Mileage = require('../../app/mileage').default;
   const Businesses = require('../../app/businesses').default;
+  const routes = [['Quarter', Quarter], ['Entries', Entries], ['Export', Export], ['Settings', Settings], ['Welcome', Welcome], ['Mileage', Mileage], ['Income sources', Businesses]] as const;
 
   it('43dz: the shared warning stays up for a failed cleanup and Try again actually runs it', async () => {
     const job = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
@@ -83,7 +85,7 @@ describe('43bm: a blocked save is visible on screen', () => {
     expect(screen.queryByText(/remove some old copies/)).toBeNull();
   });
 
-  it.each([['Entries', Entries], ['Export', Export], ['Settings', Settings], ['Welcome', Welcome], ['Mileage', Mileage], ['Income sources', Businesses]])('%s shows one warning and Try again after a refused save', async (_name, Route) => {
+  it.each(routes)('%s shows one warning and Try again after a refused save', async (_name, Route) => {
     await act(async () => store.replaceAllData(book([B('b1', 'Plumbing')], [])));
     const fail = jest.spyOn(globalThis.localStorage, 'setItem').mockImplementation(() => { throw new Error('disk full'); });
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -95,5 +97,21 @@ describe('43bm: a blocked save is visible on screen', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(screen.queryByText(/Couldn't save/)).toBeNull();
+  });
+
+  it.each(routes)('%s shows and clears a damaged-book read lock on Try again', async (_name, Route) => {
+    const saved = book([B('b1', 'Plumbing')], []);
+    await act(async () => {
+      store.replaceAllData(saved);
+      mem.set('quarterbook.v1', JSON.stringify({ ...saved, entries: [false] }));
+      const db = require('../db') as typeof import('../db');
+      db.loadAll();
+      store.retryRead();
+    });
+    await render(<Route />);
+    expect(screen.getAllByText(/Saving is paused/)).toHaveLength(1);
+    mem.set('quarterbook.v1', JSON.stringify(saved));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByText(/Saving is paused/)).toBeNull();
   });
 });
