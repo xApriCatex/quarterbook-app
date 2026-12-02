@@ -11,8 +11,8 @@ import { readBackup } from '@/lib/backup';
 import { applyRestore } from '@/lib/files';
 import { lockIsOn, setLock } from '@/lib/lock';
 import { isPro, NEEDS_PRO, usePro } from '@/lib/pro';
-import { clearFiles, pickText } from '@/lib/share';
-import { deleteEverything, setSetting, useData } from '@/lib/store';
+import { clearFiles, finishCleanup, pickText } from '@/lib/share';
+import { deleteEverything, runCleanup, setSetting, useData } from '@/lib/store';
 import { tidyNow } from '@/lib/tidy';
 import { today } from '@/lib/taxyear';
 
@@ -52,8 +52,13 @@ export default function Settings() {
     if (!(await confirm('Delete everything?', `This removes all ${n} entries and your income sources from this phone. Save a backup first if you might need them; HMRC expects records to be kept for at least 5 years after the 31 January deadline for each tax year. Files you already shared or saved elsewhere are not touched.`, 'Continue'))) return;
     if (await confirm('Are you sure?', 'This cannot be undone.', 'Delete everything')) {
       if (attempt(() => deleteEverything(d), "Couldn't delete")) {
-        clearFiles();
-        tidyNow(); // the receipt photos go too (any that won't delete now go at the next tidy-up)
+        let first = true;
+        runCleanup('exports', () => {
+          if (!first) return finishCleanup();
+          first = false;
+          return clearFiles() !== false;
+        });
+        runCleanup('receipts', () => tidyNow() === 0);
         // QA M8: the privacy page promises the wipe turns the app lock off, so a lock that stays on is said, never hidden.
         const lockOff = await setLock(false).then(() => true, () => false);
         router.replace('/welcome');

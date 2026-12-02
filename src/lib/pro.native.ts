@@ -236,6 +236,7 @@ export async function startPro() {
   if (seen === changes && answered === 0) {
     cache = cached;
     keychainFailed = cached === undefined;
+    unsaved = !!cached?.includes(':'); // a restart may have found one copy that the last run could not mirror
   }
   // Rule 42a: a copy of the app built without the App Store part never unlocks, not even from a remembered purchase.
   if (cached?.[0] === '1' && seen === changes && answered === 0 && iap) set({ status: 'owned' });

@@ -130,6 +130,7 @@ export function writePurchaseSecret(value: string): Promise<{ saved: boolean; co
     const update = (i: number) => {
       const old = values[i];
       if (typeof old === 'string' && comparePurchase(old, value) >= 0) return true;
+      if (old === undefined) return false; // retain unreadable bytes until this copy can be read again
       try {
         if (old === null) files[i].create();
         files[i].writeSync(value + END);
