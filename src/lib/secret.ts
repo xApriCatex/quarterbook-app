@@ -8,5 +8,16 @@ export async function readSecret(key: string): Promise<string | null | undefined
 }
 
 export async function writeSecret(key: string, value: string): Promise<boolean> {
-  try { storage()?.setItem(`quarterbook.secret.${key}`, value); return true; } catch { return false; }
+  try {
+    const s = storage();
+    if (!s) return false;
+    s.setItem(`quarterbook.secret.${key}`, value);
+    return true;
+  } catch { return false; }
+}
+
+export const readPurchaseSecret = () => readSecret('pro');
+export async function writePurchaseSecret(value: string) {
+  const saved = await writeSecret('pro', value);
+  return { saved, complete: saved };
 }

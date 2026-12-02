@@ -100,3 +100,36 @@ describe('the spare file and the order of writes (re-read)', () => {
     expect(mockChain.get('pro')).toBe('0');
   });
 });
+
+describe('43be and 43bq: timestamped purchase copies', () => {
+  it.each([['1', '0:5'], ['1:4', '0:5'], ['1:5', '0:5']])('chooses refund over older or equal ownership (%s, %s)', async (old, refund) => {
+    mockChain.set('pro', refund);
+    mockFiles.set('document/.secret-pro', `${old}\n#kept`);
+    expect(await settle(secret.readPurchaseSecret())).toBe(refund);
+  });
+
+  it('keeps a purchase in a file after keychain refusal, then reads a newer keychain refund if the file is unavailable for writing', async () => {
+    mockState.writes = 'refused';
+    expect(await settle(secret.writePurchaseSecret('1:10'))).toEqual({ saved: true, complete: false });
+    jest.isolateModules(() => { secret = require('../secret.native'); });
+    expect(await settle(secret.readPurchaseSecret())).toBe('1:10');
+    mockState.writes = 'ok';
+    mockState.fileFails = true;
+    expect(await settle(secret.writePurchaseSecret('0:11'))).toEqual({ saved: true, complete: false });
+    expect(await settle(secret.readPurchaseSecret())).toBe('0:11');
+  });
+
+  it('preserves good and unreadable file bytes when a rewrite fails, and brings existing file copies up to date on retry', async () => {
+    mockFiles.set('document/.secret-pro', '1:10\n#kept');
+    mockFiles.set('document/.part-secret-pro', '[');
+    mockState.writes = 'refused';
+    mockState.fileFails = true;
+    expect(await settle(secret.writePurchaseSecret('0:11'))).toEqual({ saved: false, complete: false });
+    expect([...mockFiles.values()]).toEqual(['1:10\n#kept', '[']);
+    mockState.fileFails = false;
+    mockState.writes = 'ok';
+    mockFiles.set('document/.part-secret-pro', '1:9\n#kept');
+    expect(await settle(secret.writePurchaseSecret('0:11'))).toEqual({ saved: true, complete: true });
+    expect([...mockFiles.values()]).toEqual(['0:11\n#kept', '0:11\n#kept']);
+  });
+});

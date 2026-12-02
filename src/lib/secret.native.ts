@@ -69,15 +69,89 @@ export function readSecret(key: string): Promise<string | null | undefined> {
   return inTurn(key, async () => {
     const s = readSpare(key);
     if (s !== null) return s; // a value, or undefined: a spare that is there but unreadable never falls back to an older value
-    for (let i = 0; i < 3; i++) {
-      try {
-        return await within(SecureStore.getItemAsync(key), KEYCHAIN_MS);
-      } catch (e) {
-        if ((e as Error).message === NO_ANSWER) return undefined; // asking again would only wait again
-        await pause(150 * (i + 1));
-      }
+    return readKeychain(key);
+  });
+}
+
+async function retryKeychain<T>(call: () => Promise<T>): Promise<T | undefined> {
+  for (let i = 0; i < 3; i++) {
+    try { return await within(call(), KEYCHAIN_MS); } catch (e) {
+      if ((e as Error).message === NO_ANSWER) break;
+      await pause(150 * (i + 1));
     }
-    return undefined;
+  }
+}
+
+const readKeychain = (key: string) => retryKeychain(() => SecureStore.getItemAsync(key));
+
+const PRO_KEY = 'pro';
+const purchaseFiles = () => [spare(PRO_KEY), spareTmp(PRO_KEY)];
+// Both released values (1 and 0) predate stamps. For two legacy values the spare still wins, as before.
+const stamp = (v: string) => v.includes(':') ? Number(v.slice(2)) : 0;
+const validPurchase = (v: string | null | undefined) => v == null || (/^[01](?::[1-9]\d*)?$/.test(v) && Number.isSafeInteger(stamp(v))) ? v : undefined;
+function comparePurchase(a: string, b: string) {
+  const time = stamp(a) - stamp(b);
+  return time || (stamp(a) === 0 ? 0 : Number(b[0]) - Number(a[0])); // at the same stamp the refund wins
+}
+
+function readPurchaseFile(f: File) {
+  try { return f.exists ? validPurchase(parse(f.textSync())) : null; } catch { return undefined; }
+}
+
+export function readPurchaseSecret(): Promise<string | null | undefined> {
+  return inTurn(PRO_KEY, async () => {
+    const copies = [...purchaseFiles().map(readPurchaseFile), validPurchase(await readKeychain(PRO_KEY))];
+    const newest = copies.filter((v): v is string => typeof v === 'string').sort((a, b) => comparePurchase(b, a))[0];
+    // An unreadable copy could hold a purchase and must be superseded by the next confirmed refund.
+    return newest ?? (copies.includes(undefined) ? undefined : null);
+  });
+}
+
+// Wait for an issued Keychain write to settle before issuing another, even after JS stopped waiting for it.
+// A hung write cannot prevent the file from recording newer answers.
+let purchaseKeychainWrite: Promise<boolean> | null = null;
+async function writePurchaseKeychain(value: string) {
+  if (purchaseKeychainWrite) return false;
+  const write = () => {
+    const pending = SecureStore.setItemAsync(PRO_KEY, value).then(() => true);
+    purchaseKeychainWrite = pending;
+    const done = () => { if (purchaseKeychainWrite === pending) purchaseKeychainWrite = null; };
+    void pending.then(done, done);
+    return pending;
+  };
+  return (await retryKeychain(write)) === true;
+}
+
+export function writePurchaseSecret(value: string): Promise<{ saved: boolean; complete: boolean }> {
+  return inTurn(PRO_KEY, async () => {
+    const files = purchaseFiles();
+    const values = files.map(readPurchaseFile);
+    let saved = values.some(v => typeof v === 'string' && comparePurchase(v, value) >= 0);
+    const update = (i: number) => {
+      const old = values[i];
+      if (typeof old === 'string' && comparePurchase(old, value) >= 0) return true;
+      try {
+        if (old === null) files[i].create();
+        files[i].writeSync(value + END);
+        return readPurchaseFile(files[i]) === value;
+      } catch { return false; }
+    };
+    // Fill an empty slot before touching the only good file. Once another copy is durable, bring old copies up to date.
+    const slot = values.indexOf(null);
+    if (!saved && slot !== -1 && update(slot)) { values[slot] = value; saved = true; }
+    if (!saved && values.every(v => typeof v === 'string')) {
+      const older = comparePurchase(values[0]!, values[1]!) > 0 ? 1 : 0;
+      if (update(older)) { values[older] = value; saved = true; }
+    }
+    const inKeychain = await writePurchaseKeychain(value);
+    if (!saved && !inKeychain) return { saved: false, complete: false };
+    let complete = inKeychain;
+    for (let i = 0; i < files.length; i++) {
+      if (values[i] === null && saved) continue; // the second slot is needed only for a swap or an old copy
+      if (update(i)) saved = true;
+      else complete = false;
+    }
+    return { saved: true, complete };
   });
 }
 

@@ -445,6 +445,60 @@ describe('rule sweep 2026-11-25', () => {
   });
 });
 
+describe('43bj, 43bq and 43bu: current offer and durable Pro', () => {
+  it('hides a previous price as soon as a new fetch starts, refuses a retained Buy action and clears the failed offer', async () => {
+    const pro = load();
+    await pro.startPro();
+    const fetch = jest.spyOn(mockIap, 'fetchProducts').mockRejectedValue(new Error('offline'));
+    const loading = pro.loadPrice();
+    const during = pro._state();
+    await pro.buy();
+    await loading;
+    const failed = pro._state();
+    await pro.buy();
+    expect({ during, failed, sheets: kit.sheets, fetches: fetch.mock.calls.length }).toMatchObject({
+      during: { price: null, product: 'loading' }, failed: { price: null, product: 'failed' }, sheets: 0, fetches: 2,
+    });
+  });
+
+  it('does not finish a purchase event or a listed purchase while both copies refuse to save', async () => {
+    const pro = load();
+    await pro.startPro();
+    mockWritesRefused = true;
+    await kit.onPurchase!(PRO);
+    expect(pro.isPro()).toBe(true);
+    kit.owned = [PRO];
+    await pro.refresh();
+    expect(kit.finished).toBe(0);
+    mockWritesRefused = false;
+    await pro.refresh();
+    expect(kit.finished).toBe(1);
+  });
+
+  it('writes a refund even when the launch copy could not be read and the screen already said free', async () => {
+    mockSecrets.set('pro', '1');
+    mockKeychain = 'broken';
+    const pro = load();
+    await pro.startPro();
+    mockKeychain = 'ok';
+    await pro.refresh();
+    expect(mockSecrets.get('pro')).toMatch(/^0(?::\d+)?$/);
+  });
+
+  it.each([false, true])('rechecks a purchase sheet answer that conflicts with a newer refund (offline %s)', async offline => {
+    const pro = load();
+    await pro.startPro();
+    await pro.buy();
+    await pro.refresh();
+    const check = jest.spyOn(mockIap, 'getAvailablePurchases');
+    kit.checkFails = offline;
+    await kit.onPurchase!(PRO);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(pro.isPro()).toBe(offline);
+    expect(kit.finished).toBe(offline ? 1 : 0);
+  });
+});
+
 describe('Codex build-2 read, finding 4', () => {
   it('an App Store connection that never answers frees Buy and Restore after a time limit, and the next tap tries again', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
