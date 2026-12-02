@@ -110,6 +110,39 @@ describe('the spare file and the order of writes (re-read)', () => {
 });
 
 describe('43be and 43bq: timestamped purchase copies', () => {
+  it('43be: a real cache write whose mocked keychain refuses still reopens Pro offline', async () => {
+    type Purchase = { productId: string; purchaseState: string };
+    let onPurchase!: (p: Purchase) => Promise<void>;
+    let offline = false;
+    const open = () => {
+      let pro!: typeof import('../pro.native');
+      jest.isolateModules(() => {
+        jest.doMock('expo-iap', () => ({
+          initConnection: async () => true,
+          getAvailablePurchases: async () => { if (offline) throw new Error('offline'); return []; },
+          fetchProducts: async () => [],
+          purchaseUpdatedListener: (f: typeof onPurchase) => { onPurchase = f; return { remove() {} }; },
+          purchaseErrorListener: () => ({ remove() {} }),
+          finishTransaction: async () => {},
+        }));
+        jest.spyOn(require('react-native').AppState, 'addEventListener').mockImplementation(() => ({ remove() {} }));
+        pro = require('../pro.native');
+      });
+      return pro;
+    };
+    try {
+      const first = open();
+      await settle(first.startPro());
+      mockState.writes = 'refused';
+      await settle(onPurchase({ productId: first.SKU, purchaseState: 'purchased' }));
+      expect(mockChain.has('pro')).toBe(false);
+      offline = true;
+      const restarted = open();
+      await settle(restarted.startPro());
+      expect(restarted.isPro()).toBe(true);
+    } finally { jest.dontMock('expo-iap'); }
+  });
+
   it('43bu: a timed-out keychain write cannot land after a newer keychain write', async () => {
     mockState.slow.set('1:10', secret.KEYCHAIN_MS + 2000);
     const first = secret.writePurchaseSecret('1:10');

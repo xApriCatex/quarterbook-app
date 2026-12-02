@@ -262,6 +262,17 @@ test('43bg: a refused save holds later deletes until Try again checks that the d
   expect(store.getData().entries.some(e => e.id === 'e1')).toBe(false);
 });
 
+test('43dj: Try again requested while a save is running checks storage after that save fails', () => {
+  const { store } = start(JSON.stringify(good()));
+  const finished = store.beginPendingSave();
+  expect(store.retryRead()).toBe(false);
+  ls.failFrom = 1;
+  expect(() => store.setSetting('haptics', false)).toThrow(store.SAVE_FAILED);
+  ls.failFrom = Infinity;
+  finished();
+  expect(store.receiptsInUse()).toBeInstanceOf(Set);
+});
+
 test('stored text that is not JSON at all is kept aside and the book starts empty, with the notice', () => {
   const { store, db } = start('{"businesses":[{"id":"b1"');
   expect(db.loadProblem()).toBe(1);
