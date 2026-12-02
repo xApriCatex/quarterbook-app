@@ -155,6 +155,21 @@ test('43bp/43dt: zero bytes are unreadable and ordinary saves cannot replace dam
   expect(saved().entries).toEqual([]);
 });
 
+test.each([1, 2])('43dn/43dt: recovery keeps the good spare and empty primary if step %d fails', failFrom => {
+  const { db } = start('');
+  const raw = JSON.stringify(good());
+  ls.items.set(RESCUE, raw);
+  ls.writes = 0;
+  ls.failFrom = failFrom;
+  expect(db.loadAll().entries).toHaveLength(4);
+  expect(ls.getItem(KEY)).toBe('');
+  expect(ls.getItem(RESCUE)).toBe(raw);
+  ls.failFrom = Infinity;
+  expect(db.loadAll().entries).toHaveLength(4);
+  expect(ls.getItem(KEY)).toBe(raw);
+  expect(ls.getItem(`${RESCUE}.main`)).toBe('');
+});
+
 test('43do: pressing an earlier Undo cannot bring back a later deletion', () => {
   const { store } = start(JSON.stringify(good()));
   store.removeEntry('e1');
