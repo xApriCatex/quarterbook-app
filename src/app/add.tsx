@@ -10,14 +10,15 @@ import { LockCover } from '@/components/lock-gate';
 import { confirm, notify } from '@/components/confirm';
 import { DateField } from '@/components/date-field';
 import { Keypad } from '@/components/keypad';
+import { SaveWarning } from '@/components/notices';
 import { ReceiptViewer } from '@/components/receipt-viewer';
 import { Button, Chip, Chips, Field, HEADING_MAX, Muted, Segmented, tap, useBigText } from '@/components/ui';
 import { type Category, category, categoriesFor, defaultCategory, type Flow } from '@/lib/categories';
 import { fmtSigned, padDisplay, penceToText, press, textToPence } from '@/lib/money';
 import { choiceNames, type Entry, MAX_RECEIPTS, recents, rememberedCategory } from '@/lib/model';
-import { NEEDS_PRO, usePro } from '@/lib/pro';
+import { isPro, NEEDS_PRO, usePro } from '@/lib/pro';
 import { discardReceipts, keepReceipts, pickReceipt, receiptUri, release } from '@/lib/receipts';
-import { activeBusinesses, removeEntry, saveEntry, setFlash, useData } from '@/lib/store';
+import { activeBusinesses, CHANGED_SINCE, getData, removeEntry, saveEntry, setFlash, useData } from '@/lib/store';
 import { addDays, fmtWeekday } from '@/lib/taxyear';
 import { useToday } from '@/lib/clock';
 import { F, NUM, themed, useC } from '@/theme';
@@ -115,6 +116,12 @@ function Add() {
         return;
       }
       if (left.current) { discardReceipts(names); return; }
+      const current = getData();
+      if (!current.businesses.includes(biz) || (editing && !current.entries.includes(editing))) {
+        discardReceipts(names);
+        notify("Couldn't save", CHANGED_SINCE);
+        return;
+      }
       let e: Entry | undefined;
       const receipts = [...kept, ...names];
       if (!attempt(() => { e = saveEntry({ businessId: biz.id, flow, amount: pence, date, category: chosen, title: title.trim(), note: note.trim(), receipts }, editing?.id); }) || !e) {
@@ -130,32 +137,32 @@ function Add() {
   };
 
   const addPhoto = async (from: 'camera' | 'library') => {
-    if (!pro) { notify('Quarterbook Pro', NEEDS_PRO.receipt); router.push('/pro'); return; }
+    if (!isPro()) { notify('Quarterbook Pro', NEEDS_PRO.receipt); router.push('/pro'); return; }
     try {
       const uri = await pickReceipt(from);
-      if (uri) setPicked(p => [...p, uri]);
+      if (uri && !left.current && isPro()) setPicked(p => [...p, uri]);
     } catch (err) { notify("Couldn't add the photo", (err as Error).message); }
   };
 
   const del = async () => {
     if (!editing) return;
     if (await confirm('Delete this entry?', `${fmtSigned(editing.amount, editing.flow)} on ${fmtWeekday(editing.date)}. You can undo straight after.`, 'Delete')) {
-      if (attempt(() => removeEntry(editing.id, editing.updatedAt), "Couldn't delete")) leave();
+      if (attempt(() => removeEntry(editing.id, editing), "Couldn't delete")) leave();
     }
   };
 
-  if (missing) {
+  if (missing || !biz || (id && !editing)) {
     return (
       <SafeAreaView style={st.screen} edges={['top', 'left', 'right', 'bottom']}>
         <View style={{ padding: 24, gap: 14, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
-          <Text style={st.headTitle} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>Entry not found</Text>
-          <Muted>That entry isn&apos;t in Quarterbook. It may have been deleted, or the link is out of date.</Muted>
+          <SaveWarning />
+          <Text style={st.headTitle} accessibilityRole="header" maxFontSizeMultiplier={HEADING_MAX}>{id ? 'Entry not found' : 'No income source'}</Text>
+          <Muted>{id ? "That entry isn't in Quarterbook. It may have been deleted, or the link is out of date." : 'Set up an income source before adding an entry.'}</Muted>
           <Button label="Back" onPress={leave} />
         </View>
       </SafeAreaView>
     );
   }
-  if (!biz || (id && !editing)) return null; // the entry was just deleted here and the screen is closing
 
   const catName = effective ? category(effective)!.name : 'Choose a category';
   const usedBefore = [...new Set(d.entries.filter(e => e.businessId === businessId && e.flow === flow).map(e => e.category))]
@@ -170,6 +177,7 @@ function Add() {
           <View style={{ width: 44 }} />
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 40 }}>
+          <SaveWarning />
           {usedBefore.length ? <Muted>Used before</Muted> : null}
           {[...usedBefore, ...(usedBefore.length ? [null] : []), ...categoriesFor(kind, flow)].map((x, i) => x === null ? <Muted key="all" style={{ marginTop: 8 }}>All categories</Muted> : (
             <Pressable key={x.code + i} accessibilityRole="radio" accessibilityState={{ selected: x.code === effective }} aria-checked={x.code === effective} accessibilityLabel={`${x.name}. ${x.hint}`}
@@ -200,6 +208,7 @@ function Add() {
       </View>
 
       <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
+        <SaveWarning />
         <Segmented options={[['out', 'Money out'], ['in', 'Money in']]} value={flow} onChange={changeFlow} />
         <Text style={[st.amount, flow === 'in' && { color: c.income }]} accessibilityLabel={`Amount ${padDisplay(amount)}`}
           maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1}>

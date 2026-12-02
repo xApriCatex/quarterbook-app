@@ -5,7 +5,6 @@ import { View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
 import { LockCover } from '@/components/lock-gate';
-import { Notices } from '@/components/notices';
 import { Body, Button, Card, Field, Muted, Screen, Segmented, Title } from '@/components/ui';
 import type { BusinessKind } from '@/lib/categories';
 import { saveBusiness, setSetting, useData } from '@/lib/store';
@@ -41,7 +40,6 @@ function Welcome() {
   return (
     <Screen edges={['top', 'left', 'right', 'bottom']}>
       <View style={{ height: 24 }} />
-      <Notices />{/* a failed read lands here looking like a first run; the bar says the records are not lost */}
       {step === 1 ? (
         <>
           <Title>Your tax records, kept in seconds</Title>

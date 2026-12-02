@@ -3,12 +3,30 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
-import { dismissProblem, fresh, retryRead, undoDelete, useNotices } from '@/lib/store';
+import { fresh, retryRead, SAVE_FAILED, undoDelete, useNotices } from '@/lib/store';
 import { F, themed } from '@/theme';
 
 const READ_FAILED_BAR = "Quarterbook couldn't open your saved records. Nothing is being saved, so nothing is overwritten. Close Quarterbook fully and open it again.";
 const problemText = (k: number) =>
-  `${k === 1 ? 'Some saved data' : `${k} saved records`} couldn't be read and ${k === 1 ? 'is' : 'are'} left out. A copy was kept. Restore a backup if something is missing.`;
+  `${k === 1 ? 'Some saved data' : `${k} saved records`} couldn't be read. Saving is paused to protect the original records.`;
+
+export function SaveWarning() {
+  const n = useNotices();
+  const st = useSt();
+  const message = n.saveFailed ? SAVE_FAILED : n.readFailed ? READ_FAILED_BAR : n.problem ? problemText(n.problem) : '';
+  useEffect(() => {
+    if (message && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
+  if (!message) return null;
+  return (
+    <View style={st.bar} accessibilityLiveRegion="polite">
+      <Text style={st.text}>{message}</Text>
+      <Pressable onPress={() => retryRead()} accessibilityRole="button" accessibilityLabel="Try again" hitSlop={12}>
+        <Text style={[st.text, st.action]}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export function Notices() {
   const n = useNotices(); // selected state only: the bar never calls into the store while it draws
@@ -22,9 +40,8 @@ export function Notices() {
   const flash = n.flash && fresh(n.flash.at, now, 5000) ? n.flash : null;
   const st = useSt();
   // VoiceOver ignores accessibilityLiveRegion (Android only), so each new message is spoken once on iOS (rule 41l).
-  const spoken = deleted ? `deleted:${deleted.at}` : n.readFailed ? 'readFailed' : n.problem ? `problem:${n.problem}` : flash ? `flash:${flash.at}` : '';
-  const words = deleted ? 'Entry deleted. Undo is available.' : n.readFailed ? READ_FAILED_BAR
-    : n.problem ? problemText(n.problem) : flash ? flash.text : '';
+  const spoken = deleted ? `deleted:${deleted.at}` : flash ? `flash:${flash.at}` : '';
+  const words = deleted ? 'Entry deleted. Undo is available.' : flash ? flash.text : '';
   useEffect(() => {
     if (spoken && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility(words);
   }, [spoken]); // eslint-disable-line react-hooks/exhaustive-deps -- once per message, not on every tick
@@ -32,28 +49,8 @@ export function Notices() {
     return (
       <View style={st.bar} accessibilityLiveRegion="polite">
         <Text style={st.text}>Entry deleted.</Text>
-        <Pressable onPress={() => attempt(undoDelete, "Couldn't undo")} accessibilityRole="button" accessibilityLabel="Undo delete" hitSlop={12}>
+        <Pressable onPress={() => attempt(() => undoDelete(deleted), "Couldn't undo")} accessibilityRole="button" accessibilityLabel="Undo delete" hitSlop={12}>
           <Text style={[st.text, st.action]}>Undo</Text>
-        </Pressable>
-      </View>
-    );
-  }
-  if (n.readFailed) {
-    return (
-      <View style={st.bar} accessibilityLiveRegion="polite">
-        <Text style={st.text}>{READ_FAILED_BAR}</Text>
-        <Pressable onPress={() => retryRead()} accessibilityRole="button" accessibilityLabel="Try again" hitSlop={12}>
-          <Text style={[st.text, st.action]}>Try again</Text>
-        </Pressable>
-      </View>
-    );
-  }
-  if (n.problem) {
-    return (
-      <View style={st.bar} accessibilityLiveRegion="polite">
-        <Text style={st.text}>{problemText(n.problem)}</Text>
-        <Pressable onPress={dismissProblem} accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={12}>
-          <Text style={[st.text, st.action]}>OK</Text>
         </Pressable>
       </View>
     );

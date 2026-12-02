@@ -7,6 +7,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SaveWarning } from '@/components/notices';
+
 import { fmtMoney } from '@/lib/money';
 import { getData } from '@/lib/store';
 import { F, NUM, S, themed, useC } from '@/theme';
@@ -33,7 +35,10 @@ export function Screen({ children, edges = ['top', 'left', 'right'], footer }: {
   const st = useSt();
   return (
     <SafeAreaView style={st.screen} edges={edges}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[st.scroll, footer ? { paddingBottom: 24 } : null]} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[st.scroll, footer ? { paddingBottom: 24 } : null]} keyboardShouldPersistTaps="handled">
+        <SaveWarning />
+        {children}
+      </ScrollView>
       {footer}
     </SafeAreaView>
   );
