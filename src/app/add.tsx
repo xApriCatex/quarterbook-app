@@ -18,7 +18,7 @@ import { fmtSigned, padDisplay, penceToText, press, textToPence } from '@/lib/mo
 import { choiceNames, type Entry, MAX_RECEIPTS, recents, rememberedCategory } from '@/lib/model';
 import { isPro, NEEDS_PRO, usePro } from '@/lib/pro';
 import { discardReceipts, keepReceipts, pickReceipt, receiptUri, release } from '@/lib/receipts';
-import { activeBusinesses, CHANGED_SINCE, getData, removeEntry, saveEntry, setFlash, useData } from '@/lib/store';
+import { activeBusinesses, beginPendingSave, CHANGED_SINCE, getData, removeEntry, saveEntry, setFlash, useData } from '@/lib/store';
 import { addDays, fmtWeekday } from '@/lib/taxyear';
 import { useToday } from '@/lib/clock';
 import { F, NUM, themed, useC } from '@/theme';
@@ -110,6 +110,7 @@ function Add() {
     if (!chosen) { setSaveAfterPick(true); setPicking(true); return; }
     setSaving(true);
     let names: string[] = [];
+    const finished = beginPendingSave();
     try {
       try { names = await keepReceipts(picked); } catch (err) {
         if (!left.current) notify("Couldn't save", (err as Error).message); // no alert over the screen the person went back to
@@ -132,6 +133,7 @@ function Add() {
       leave();
     } finally {
       release(names);
+      finished();
       setSaving(false);
     }
   };

@@ -9,6 +9,7 @@ import { fmtDate, today } from './taxyear';
 
 /** Plain words for a save that didn't happen (a full phone, mostly). Nothing in memory changes when a save fails. */
 export const SAVE_FAILED = "Couldn't save: there may be no room left on this phone. Nothing was changed. Free up some space and try again.";
+export const SAVING = 'Quarterbook is still saving. Wait for it to finish, then try again.';
 
 /** Runs a storage step; any failure comes back as one plain-English message, before the screens change. */
 function store<T>(step: () => T): T {
@@ -67,13 +68,14 @@ export function retryRead(): boolean {
 const cleanups = new Map<string, () => boolean>();
 export function runCleanup(name: string, work: () => boolean) {
   let done = false;
-  try { if (!readFailed && !notice.saveFailed) done = work(); } catch (e) { console.warn('storage cleanup', e); }
+  try { if (!readFailed && !notice.saveFailed && !pending.size) done = work(); } catch (e) { console.warn('storage cleanup', e); }
   if (done) cleanups.delete(name); else cleanups.set(name, work);
   setNotice({ cleanupOwed: db.cleanupPending() || cleanups.size > 0 });
   changed();
 }
 
 function retrySaving() {
+  if (pending.size) return false;
   if (notice.saveFailed) {
     try { db.checkWritable(); } catch { return false; }
     setNotice({ saveFailed: false });
@@ -104,7 +106,7 @@ export const onChange = (l: () => void) => subscribe(l);
  * records could not be read: the stand-in book names no photos, and treating that as "none in use" would delete them all.
  */
 export function receiptsInUse(now = Date.now()): Set<string> | null {
-  if (readFailed || notice.saveFailed) return null;
+  if (readFailed || notice.saveFailed || pending.size) return null;
   // What the saved file itself points at, read now: a row kept out of the screens as damaged still owns its photos.
   let names: Set<string> | null;
   try { names = db.storedReceipts(); } catch (e) { console.warn('storage read (receipts)', e); return null; }
@@ -129,9 +131,28 @@ export const unreadableAtStart = () => db.loadProblem();
 // What the message bar shows. Kept as one value that is replaced on every change, so a screen can select it
 // (useNotices) instead of calling into the store while it draws.
 type Deletion = { entry: Entry; at: number };
-type Notice = { deleted: Deletion | null; flash: { text: string; at: number } | null; problem: number; readFailed: boolean; saveFailed: boolean; cleanupOwed: boolean };
-let notice: Notice = { deleted: null, flash: null, problem: readFailed ? 0 : db.loadProblem(), readFailed, saveFailed: false, cleanupOwed: db.cleanupPending() };
+type Notice = { deleted: Deletion | null; flash: { text: string; at: number } | null; problem: number; readFailed: boolean; saveFailed: boolean; savingSlowly: boolean; cleanupOwed: boolean };
+let notice: Notice = { deleted: null, flash: null, problem: readFailed ? 0 : db.loadProblem(), readFailed, saveFailed: false, savingSlowly: false, cleanupOwed: db.cleanupPending() };
 function setNotice(n: Partial<Notice>) { notice = { ...notice, ...n }; }
+
+const pending = new Map<ReturnType<typeof setTimeout>, boolean>();
+export const saveTakingTime = () => [...pending.values()].includes(true);
+
+/** A save includes its file copies, from the first wait until the database records the change or the attempt ends. */
+export function beginPendingSave() {
+  const publish = () => { setNotice({ savingSlowly: saveTakingTime() }); changed(); };
+  const timer = setTimeout(() => { pending.set(timer, true); publish(); }, 3000);
+  pending.set(timer, false);
+  return () => {
+    clearTimeout(timer);
+    if (pending.delete(timer)) publish();
+    if (!pending.size && cleanups.size && !notice.saveFailed) retrySaving();
+  };
+}
+
+function waitForSaves() {
+  if (pending.size) throw new Error(SAVING);
+}
 
 export function useNotices(): Notice {
   return useSyncExternalStore(subscribe, () => notice, () => notice);
@@ -207,6 +228,7 @@ export const CHANGED_SINCE = "That record changed since you asked to delete it (
  * a restore with the same id, or edited), nothing is deleted and CHANGED_SINCE is thrown.
  */
 export function removeEntry(id: string, confirmed?: number | Entry) {
+  waitForSaves();
   const entry = data.entries.find(x => x.id === id);
   if (!entry) return;
   if (confirmed !== undefined && (typeof confirmed === 'number' ? entry.updatedAt !== confirmed : entry !== confirmed)) throw new Error(CHANGED_SINCE);
@@ -271,6 +293,7 @@ export function saveTrip(input: TripInput, id?: string): Trip {
 }
 
 export function removeTrip(id: string, confirmed?: number | Trip) {
+  waitForSaves();
   const trip = data.trips.find(t => t.id === id);
   if (!trip) return;
   if (confirmed !== undefined && (typeof confirmed === 'number' ? trip.updatedAt !== confirmed : trip !== confirmed)) throw new Error(CHANGED_SINCE);
@@ -294,6 +317,7 @@ export function replaceAllData(next: Data) {
 
 /** Deletes the whole book and every copy the app keeps of it (the preview's damaged-data copy; SQLite's leftover pages). */
 export function deleteEverything(confirmed?: Data) {
+  waitForSaves();
   if (confirmed && confirmed !== data) throw new Error(CHANGED_SINCE);
   const next = blank();
   // A confirmed reset may clear damaged rows. Ordinary saves leave them in place.

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { attempt } from '@/components/attempt';
-import { fresh, retryRead, SAVE_FAILED, undoDelete, useNotices } from '@/lib/store';
+import { fresh, retryRead, SAVE_FAILED, SAVING, undoDelete, useNotices } from '@/lib/store';
 import { F, themed } from '@/theme';
 
 const READ_FAILED_BAR = "Quarterbook couldn't open your saved records. Nothing is being saved, so nothing is overwritten. Close Quarterbook fully and open it again.";
@@ -14,7 +14,7 @@ export function SaveWarning() {
   const n = useNotices();
   const st = useSt();
   const message = n.saveFailed ? SAVE_FAILED : n.readFailed ? READ_FAILED_BAR : n.problem ? problemText(n.problem)
-    : n.cleanupOwed ? 'Your book was cleared. Quarterbook still needs to remove some old copies.' : '';
+    : n.savingSlowly ? SAVING : n.cleanupOwed ? 'Your book was cleared. Quarterbook still needs to remove some old copies.' : '';
   useEffect(() => {
     if (message && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility(message);
   }, [message]);
