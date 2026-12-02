@@ -18,8 +18,8 @@ function storage(): Storage | undefined {
 export const receiptUri = (name: string) => storage()?.getItem(KEY + name) ?? '';
 
 /** Opens the browser's file chooser. The picked photo as a data address, or null if nothing was chosen. */
-export function pickReceipt(_from: 'camera' | 'library'): Promise<string | null> {
-  if (typeof document === 'undefined') return Promise.resolve(null);
+export function pickReceipt(_from: 'camera' | 'library', allowed = () => true): Promise<string | null> {
+  if (typeof document === 'undefined' || !allowed()) return Promise.resolve(null);
   return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file';

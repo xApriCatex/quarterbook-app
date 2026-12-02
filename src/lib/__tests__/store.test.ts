@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- each test needs a fresh copy of the store, which only require() inside isolateModules gives */
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import ts from 'typescript';
 
 import type { Data } from '../model';
 
@@ -53,6 +54,18 @@ const good = (): Data => {
 const snapshot = (s: Store) => JSON.parse(JSON.stringify(s.getData()));
 const saved = () => JSON.parse(ls.getItem(KEY)!);
 const input = { businessId: 'b1', flow: 'out' as const, amount: 1250, date: '2026-11-07', category: 'se.repairs', title: 'Screwfix', note: '' };
+
+test('43di: only commit replaces the in-memory book', () => {
+  const source = ts.createSourceFile('store.ts', readFileSync(join(__dirname, '../store.ts'), 'utf8'), ts.ScriptTarget.Latest, true);
+  const writers: string[] = [];
+  const walk = (node: ts.Node, scope = '') => {
+    const name = ts.isFunctionDeclaration(node) ? node.name?.text ?? '' : scope;
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && node.left.getText(source) === 'data') writers.push(name);
+    ts.forEachChild(node, child => walk(child, name));
+  };
+  walk(source);
+  expect(writers).toEqual(['commit']);
+});
 
 beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => {}));
 afterEach(() => jest.restoreAllMocks());
@@ -153,6 +166,13 @@ test('43bp/43dt: zero bytes are unreadable and ordinary saves cannot replace dam
   expect(ls.getItem(KEY)).toBe(raw);
   damaged.store.deleteEverything();
   expect(saved().entries).toEqual([]);
+});
+
+test('43bp: a side read that finds the minimum saved book damaged cannot overwrite it during a save', () => {
+  const { store } = start(JSON.stringify(good()));
+  ls.items.set(KEY, '[');
+  expect(() => store.setSetting('haptics', false)).toThrow();
+  expect(ls.getItem(KEY)).toBe('[');
 });
 
 test.each([1, 2])('43dn/43dt: recovery keeps the good spare and empty primary if step %d fails', failFrom => {

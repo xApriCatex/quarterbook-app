@@ -17,11 +17,13 @@ jest.mock('../clock', () => {
   return { useToday: () => useSyncExternalStore(sub, () => mockDay), currentDay: () => mockDay, watchDay: () => () => {} };
 });
 let mockPro = true;
+let mockOffer: { product: 'loading' | 'ready' | 'failed'; price: string | null };
+const mockLoadPrice = jest.fn(async () => {});
 jest.mock('../pro', () => ({
   ...jest.requireActual('../pro-common'),
   isPro: () => mockPro,
-  loadPrice: async () => {},
-  usePro: () => ({ status: mockPro ? 'owned' : 'free', price: null, product: 'failed', busy: false, error: null, pro: mockPro }),
+  loadPrice: () => mockLoadPrice(),
+  usePro: () => ({ status: mockPro ? 'owned' : 'free', ...mockOffer, busy: false, error: null, pro: mockPro }),
 }));
 let mockParams: Record<string, string> = {};
 const mockRouter = { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true };
@@ -86,6 +88,7 @@ const Mileage = require('../../app/mileage').default as () => React.JSX.Element;
 const Businesses = require('../../app/businesses').default as () => React.JSX.Element;
 const Home = require('../../app/(tabs)/index').default as () => React.JSX.Element;
 const Add = require('../../app/add').default as () => React.JSX.Element;
+const Pro = require('../../app/pro').default as () => React.JSX.Element;
 
 const SETTINGS = { onboarded: true, setAsidePct: 25, haptics: false, lastBusinessId: null, packsShared: 0 };
 const B = (id: string, name: string, kind: Business['kind'] = 'self'): Business => ({ id, name, kind, archived: false, sort: Number(id.slice(1)), createdAt: 1 });
@@ -105,6 +108,8 @@ beforeEach(() => {
   mockFull = false;
   refuse = () => false;
   mockPro = true;
+  mockOffer = { product: 'failed', price: null };
+  mockLoadPrice.mockClear();
   mockParams = {};
   mockDay = '2026-11-07';
   mockKeep.next = null;
@@ -122,6 +127,31 @@ beforeEach(() => {
   store.replaceAllData(book([B('b1', 'Plumbing')]));
 });
 afterEach(() => jest.restoreAllMocks());
+
+it.each(['loading', 'failed'] as const)('43bj: the %s paywall has neither a stale price nor a Buy button', async product => {
+  mockPro = false;
+  mockOffer = { product, price: '£19.99' };
+  await render(<Pro />);
+  expect(mockLoadPrice).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/£19\.99/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /Get Pro/ })).toBeNull();
+  if (product === 'failed') {
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockLoadPrice).toHaveBeenCalledTimes(2);
+  }
+});
+
+it.each([{}, { id: 'gone' }])('43bs/43bm: an Add route without its record offers Back and still shows the save warning (%o)', async params => {
+  store.replaceAllData(book([]));
+  mockParams = params as Record<string, string>;
+  mockFull = true;
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  expect(() => store.setSetting('haptics', true)).toThrow();
+  await render(<Add />);
+  expect(screen.getByText(mockParams.id ? 'Entry not found' : 'No income source')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
+  expect(screen.getAllByText(/Couldn't save/)).toHaveLength(1);
+});
 
 describe('QA C4: homes\' mortgage interest follows the rules of its own tax year', () => {
   it('2019-20 still took 25% off profit; the other 75% is the tax reduction part', () => {
@@ -350,6 +380,15 @@ describe('QA H7: Cancel while a save is copying photos drops that save', () => {
 });
 
 describe('QA re-read R7: a delete or restore never acts on a book that changed meanwhile', () => {
+  it('43dp: a stale confirmation is refused before another file is copied', async () => {
+    const files = jest.requireActual('../files') as typeof import('../files');
+    const receipts = require('../receipts') as typeof import('../receipts');
+    const copy = jest.spyOn(receipts, 'writeReceipts');
+    const before = store.getData();
+    store.setSetting('setAsidePct', 40);
+    await expect(files.applyRestore({ data: before, photos: {} }, before)).rejects.toThrow(files.OVERTAKEN);
+    expect(copy).not.toHaveBeenCalled();
+  });
   it('43dp: an ordinary edit while the restore copies photos survives the late restore', async () => {
     const files = jest.requireActual('../files') as typeof import('../files');
     const receipts = require('../receipts') as typeof import('../receipts');
@@ -378,7 +417,7 @@ describe('QA re-read R7: a delete or restore never acts on a book that changed m
     expect(() => store.removeEntry(e.id, e.updatedAt - 1)).toThrow(store.CHANGED_SINCE);
     expect(store.getData().entries).toHaveLength(1);
   });
-  it('Delete everything while a restore copies its photos: the old restore does not bring the book back', async () => {
+  it('Delete everything waits while a restore copies photos, then can be confirmed on the restored book', async () => {
     const files = jest.requireActual('../files') as typeof import('../files');
     const receipts = require('../receipts') as { writeReceipts: (p: unknown) => Promise<Record<string, string>> };
     const before = receipts.writeReceipts;
@@ -388,9 +427,11 @@ describe('QA re-read R7: a delete or restore never acts on a book that changed m
       const restored = book([B('b9', 'Restored')], [E('b9', '2026-10-10', 'se.turnover', 500)]);
       const run = files.applyRestore({ data: restored, photos: {} });
       await new Promise(r => setTimeout(r, 0));
-      store.deleteEverything();
+      expect(() => store.deleteEverything()).toThrow(store.SAVING);
       copied();
-      await expect(run).rejects.toThrow(files.OVERTAKEN);
+      await run;
+      expect(store.getData().businesses[0].name).toBe('Restored');
+      store.deleteEverything(store.getData());
       expect(store.getData().businesses).toEqual([]);
     } finally {
       receipts.writeReceipts = before;

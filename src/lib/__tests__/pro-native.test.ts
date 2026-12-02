@@ -452,6 +452,75 @@ describe('rule sweep 2026-11-25', () => {
 });
 
 describe('43bj, 43bq and 43bu: current offer and durable Pro', () => {
+  it('refuses an offer replaced between the Buy tap and the native call', async () => {
+    const pro = load();
+    await pro.startPro();
+    const buying = pro.buy();
+    await pro.loadPrice();
+    await buying;
+    expect(kit.sheets).toBe(0);
+  });
+
+  it('does not let a late price or late price failure replace a newer storefront', async () => {
+    const pro = load();
+    await pro.startPro();
+    const holds: { resolve: (p: { id: string; displayPrice: string }[]) => void; reject: () => void }[] = [];
+    const fetch = jest.spyOn(mockIap, 'fetchProducts').mockImplementation(() => new Promise((resolve, reject) => holds.push({ resolve, reject })));
+    const requests = [pro.loadPrice(), pro.loadPrice(), pro.loadPrice()];
+    await tick();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    holds[2].resolve([{ id: PRO.productId, displayPrice: '€24.99' }]);
+    await requests[2];
+    holds[1].reject();
+    holds[0].resolve([{ id: PRO.productId, displayPrice: '£19.99' }]);
+    await Promise.all(requests);
+    expect(pro._state()).toMatchObject({ price: '€24.99', product: 'ready' });
+  });
+
+  it('a newer failed check never cancels an earlier owned answer', async () => {
+    const pro = load();
+    await pro.startPro();
+    let deliver!: (p: P[]) => void;
+    jest.spyOn(mockIap, 'getAvailablePurchases')
+      .mockImplementationOnce(() => new Promise(resolve => { deliver = resolve; }))
+      .mockRejectedValueOnce(new Error('offline'));
+    const older = pro.refresh();
+    await tick();
+    await pro.refresh();
+    deliver([PRO]);
+    await older;
+    expect(pro.isPro()).toBe(true);
+  });
+
+  it('43di: seeded delivery interleavings converge on the newest real answer', async () => {
+    let seed = 43;
+    const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+    for (let trial = 0; trial < 8; trial++) {
+      kit.owned = [];
+      const pro = load();
+      await pro.startPro();
+      const held: { resolve: (p: P[]) => void; reject: () => void }[] = [];
+      const store = jest.spyOn(mockIap, 'getAvailablePurchases').mockImplementation(() => new Promise((resolve, reject) => held.push({ resolve, reject })));
+      const checks = Array.from({ length: 5 }, () => pro.refresh());
+      await tick();
+      expect(held).toHaveLength(5);
+      const newest = trial % 2 === 0 ? [PRO] : [];
+      const replies = [[PRO], [], null, newest, null];
+      const order = [0, 1, 2, 3, 4];
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      try {
+        for (const index of order) {
+          const reply = replies[index];
+          if (reply) held[index].resolve(reply); else held[index].reject();
+          await checks[index];
+        }
+        expect(pro.isPro()).toBe(newest.length > 0);
+      } finally { store.mockRestore(); }
+    }
+  });
   it('hides a previous price as soon as a new fetch starts, refuses a retained Buy action and clears the failed offer', async () => {
     const pro = load();
     await pro.startPro();

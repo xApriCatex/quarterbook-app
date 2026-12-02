@@ -83,7 +83,7 @@ describe('43bm: a blocked save is visible on screen', () => {
     await render(<Route />);
     expect(screen.getAllByText(/Couldn't save/)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-    await act(async () => store.setSetting('haptics', true));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(screen.queryByText(/Couldn't save/)).toBeNull();
   });
 });

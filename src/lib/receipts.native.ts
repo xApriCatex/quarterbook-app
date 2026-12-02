@@ -44,8 +44,9 @@ async function land(dir: Directory, name: string, fill: (tmp: File) => Promise<v
 }
 
 /** Opens the camera or the photo library. The picked photo's temporary address, or null if the user cancelled. */
-export async function pickReceipt(from: 'camera' | 'library'): Promise<string | null> {
+export async function pickReceipt(from: 'camera' | 'library', allowed = () => true): Promise<string | null> {
   if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new Error(CAMERA_REFUSED);
+  if (!allowed()) return null;
   // iPhones store photos as HEIC. 'Compatible' has iOS hand over a JPEG instead, so every kept receipt opens anywhere, goes
   // into a backup and restores (a HEIC kept under a .jpg name is what made a backup refuse to restore).
   const options: ImagePicker.ImagePickerOptions = {

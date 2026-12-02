@@ -141,9 +141,9 @@ function Add() {
   const addPhoto = async (from: 'camera' | 'library') => {
     if (!isPro()) { notify('Quarterbook Pro', NEEDS_PRO.receipt); router.push('/pro'); return; }
     try {
-      const uri = await pickReceipt(from);
+      const uri = await pickReceipt(from, () => !left.current && isPro());
       if (uri && !left.current && isPro()) setPicked(p => [...p, uri]);
-    } catch (err) { notify("Couldn't add the photo", (err as Error).message); }
+    } catch (err) { if (!left.current) notify("Couldn't add the photo", (err as Error).message); }
   };
 
   const del = async () => {

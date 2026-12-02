@@ -81,6 +81,14 @@ describe('the keychain on the phone', () => {
 });
 
 describe('the spare file and the order of writes (re-read)', () => {
+  it('43bu: a failed app-lock write leaves the only complete staged spare intact', async () => {
+    mockFiles.set('document/.part-secret-applock', '0\n#kept');
+    mockState.writes = 'refused';
+    mockState.fileFails = true;
+    expect(await settle(secret.writeSecret('applock', '1'))).toBe(false);
+    expect(await settle(secret.readSecret('applock'))).toBe('0');
+    expect([...mockFiles.values()]).toContain('0\n#kept');
+  });
   it('an empty or half-written spare left by a crash reads as "couldn\'t read", never as a value', async () => {
     mockChain.set('applock', '1');
     mockFiles.set('document/.secret-applock', '');
@@ -102,6 +110,20 @@ describe('the spare file and the order of writes (re-read)', () => {
 });
 
 describe('43be and 43bq: timestamped purchase copies', () => {
+  it('43bu: a timed-out keychain write cannot land after a newer keychain write', async () => {
+    mockState.slow.set('1:10', secret.KEYCHAIN_MS + 2000);
+    const first = secret.writePurchaseSecret('1:10');
+    await jest.advanceTimersByTimeAsync(secret.KEYCHAIN_MS);
+    await expect(first).resolves.toEqual({ saved: true, complete: false });
+    const refund = secret.writePurchaseSecret('0:11');
+    await jest.advanceTimersByTimeAsync(0);
+    await expect(refund).resolves.toEqual({ saved: true, complete: false });
+    await jest.advanceTimersByTimeAsync(2000);
+    await expect(secret.readPurchaseSecret()).resolves.toBe('0:11');
+    await expect(secret.writePurchaseSecret('0:11')).resolves.toEqual({ saved: true, complete: true });
+    expect(mockChain.get('pro')).toBe('0:11');
+  });
+
   it.each([['1', '0:5'], ['1:4', '0:5'], ['1:5', '0:5']])('chooses refund over older or equal ownership (%s, %s)', async (old, refund) => {
     mockChain.set('pro', refund);
     mockFiles.set('document/.secret-pro', `${old}\n#kept`);

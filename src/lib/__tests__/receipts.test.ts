@@ -65,12 +65,13 @@ jest.mock('expo-file-system', () => {
 
 const mockPicker = {
   camera: true,
+  duringPermission: () => {},
   result: { canceled: false, assets: [{ uri: 'cache:/IMG_1.jpg' }] } as { canceled: boolean; assets?: { uri: string }[] },
   options: [] as Record<string, unknown>[],
 };
 jest.mock('expo-image-picker', () => ({
   UIImagePickerPreferredAssetRepresentationMode: { Automatic: 'automatic', Compatible: 'compatible', Current: 'current' },
-  requestCameraPermissionsAsync: async () => ({ granted: mockPicker.camera }),
+  requestCameraPermissionsAsync: async () => { mockPicker.duringPermission(); return { granted: mockPicker.camera }; },
   launchCameraAsync: async (o: Record<string, unknown>) => { mockPicker.options.push(o); return mockPicker.result; },
   launchImageLibraryAsync: async (o: Record<string, unknown>) => { mockPicker.options.push(o); return mockPicker.result; },
 }));
@@ -90,10 +91,17 @@ beforeEach(() => {
   mockFs.files.set('cache:/IMG_1.jpg', 'JPEGDATA');
   mockFs.files.set('cache:/IMG_2.png', 'PNGDATA');
   mockPicker.camera = true;
+  mockPicker.duringPermission = () => {};
   mockPicker.result = { canceled: false, assets: [{ uri: 'cache:/IMG_1.jpg' }] };
 });
 
 describe('receipt photos on the phone', () => {
+  it('43bh: camera permission granted after Pro ends cannot open the camera', async () => {
+    let allowed = true;
+    mockPicker.duringPermission = () => { allowed = false; };
+    await expect(phone().pickReceipt('camera', () => allowed)).resolves.toBeNull();
+    expect(mockPicker.options).toHaveLength(0);
+  });
   it('picking returns the photo, or nothing when cancelled; a refused camera says where to allow it', async () => {
     const r = phone();
     expect(await r.pickReceipt('library')).toBe('cache:/IMG_1.jpg');

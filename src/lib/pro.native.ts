@@ -122,6 +122,7 @@ export async function refresh() {
   const check = startCheck();
   if (unsaved && cache) void remember(cache[0] === '1' ? '1' : '0');
   if (!(await connect())) {
+    if (!current(check, null)) return;
     if (state.status === 'checking') set({ status: 'free' });
     if (!iap || nativeBroken) {
       // Only this phone's view changes: the remembered purchase stays in the keychain for a proper build.
@@ -137,10 +138,11 @@ export async function refresh() {
   // Rule 43ch: "couldn't check" stays only while no check has answered; a real answer clears it.
   if (yes !== null && state.error === CHECK_FAILED) set({ error: null });
   if (owned?.length) return finish(owned, grant(true));
-  if (yes === false && (isPro() || keychainFailed)) await revoke();
+  const saved = yes === false && (isPro() || keychainFailed) ? revoke() : undefined;
   // Ask to Buy declined (or left to lapse): Apple answered "not owned", so the wait is over and Buy works again.
-  if (yes === false && state.status === 'waiting') return set({ status: 'free', error: null });
+  if (yes === false && state.status === 'waiting') set({ status: 'free', error: null });
   if (state.status === 'checking') set({ status: 'free', error: yes === null && keychainFailed ? CHECK_FAILED : state.error });
+  await saved;
 }
 
 /** A check confirmed this account does not own Pro: lock again and forget the remembered purchase. */
@@ -319,15 +321,17 @@ async function doRestore(): Promise<RestoreResult> {
     if (!current(check, yes)) return isPro() ? 'restored' : 'failed';
     if (owned?.length) {
       await finish(owned, grant(true));
-      return 'restored';
+      return isPro() ? 'restored' : 'failed';
     }
     if (yes !== false) return 'failed';
     // The phone's own list says "not owned" (as a refresh would act on): a Pro this account no longer owns goes off
     // (QA H5) even when the sync with Apple failed. "None found" is said only when the sync worked too; that answer also
     // ends an Ask to Buy wait that was declined.
-    if (isPro() || keychainFailed) await revoke();
+    const saved = isPro() || keychainFailed ? revoke() : undefined;
+    if (synced && state.status === 'waiting') set({ status: 'free', error: null });
+    await saved;
+    if (isPro()) return 'restored';
     if (!synced) return 'failed';
-    if (state.status === 'waiting') set({ status: 'free', error: null });
     return 'none';
   } finally {
     set({ busy: false });

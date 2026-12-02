@@ -29,10 +29,10 @@ function parse(text: string): string | undefined {
 function readSpare(key: string): string | null | undefined {
   try {
     const f = spare(key);
-    if (f.exists) return parse(f.textSync());
     // Stopped between writing the new spare and renaming it into place: a complete new copy still counts.
     const t = spareTmp(key);
-    return t.exists ? parse(t.textSync()) ?? null : null;
+    const staged = t.exists ? parse(t.textSync()) : null;
+    return staged ?? (f.exists ? parse(f.textSync()) : staged);
   } catch {
     return undefined;
   }
@@ -40,12 +40,20 @@ function readSpare(key: string): string | null | undefined {
 
 function writeSpare(key: string, value: string): boolean {
   try {
-    const t = spareTmp(key);
-    if (t.exists) t.delete();
+    const target = spare(key);
+    let t = spareTmp(key);
+    if (t.exists) {
+      const staged = parse(t.textSync());
+      if (staged === undefined) return false;
+      if (staged === value) return true;
+      if (target.exists && parse(target.textSync()) === undefined) return false;
+      t.moveSync(target, { overwrite: true });
+      t = spareTmp(key);
+    }
     t.create();
     t.writeSync(value + END); // finished before the read-back below
     if (parse(t.textSync()) !== value) return false;
-    t.moveSync(spare(key), { overwrite: true });
+    t.moveSync(target, { overwrite: true });
     return readSpare(key) === value;
   } catch {
     return false;

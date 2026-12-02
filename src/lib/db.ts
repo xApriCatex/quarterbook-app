@@ -20,8 +20,9 @@ function storage(): Storage | undefined {
 function decode(raw: string) {
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { parsed = undefined; }
-  return { ...checkData(parsed), completeShape: !!parsed && typeof parsed === 'object'
-    && Array.isArray((parsed as Data).businesses) && Array.isArray((parsed as Data).entries) };
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { data: empty(), bad: 1, completeShape: false };
+  const completeShape = Array.isArray((parsed as Data).businesses) && Array.isArray((parsed as Data).entries);
+  return { ...checkData(parsed), completeShape };
 }
 
 function read(): Data {
@@ -89,26 +90,33 @@ export function loadProblem(): number {
   return problem;
 }
 
+function checkedBook() {
+  const data = read();
+  if (problem) throw new Error('Saved records could not be read');
+  return data;
+}
+
 export function put(t: TableName, obj: { id: string }) {
-  const d = read();
+  const d = checkedBook();
   const list = d[LISTS[t]] as { id: string }[];
   (d[LISTS[t]] as { id: string }[]) = [...list.filter(x => x.id !== obj.id), obj];
   write(d);
 }
 
 export function del(t: TableName, id: string) {
-  const d = read();
+  const d = checkedBook();
   (d[LISTS[t]] as { id: string }[]) = (d[LISTS[t]] as { id: string }[]).filter(x => x.id !== id);
   write(d);
 }
 
 export function putSetting(key: string, value: unknown) {
-  const d = read();
+  const d = checkedBook();
   (d.settings as Record<string, unknown>)[key] = value;
   write(d);
 }
 
 export function replaceAll(d: Data) {
+  checkedBook();
   write(d);
 }
 

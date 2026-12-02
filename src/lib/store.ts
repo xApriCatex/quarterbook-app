@@ -26,7 +26,7 @@ function write<T>(step: () => T): T {
     return result;
   } catch (e) {
     console.warn('storage', e);
-    setNotice({ saveFailed: true });
+    setNotice({ saveFailed: true, problem: db.loadProblem() });
     changed();
     throw new Error(SAVE_FAILED);
   }
