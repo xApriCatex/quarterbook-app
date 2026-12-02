@@ -236,6 +236,16 @@ describe('QA C1: a partly readable book never loses the photos of the rows it co
     expect(launch().receiptsInUse()).toBeNull();
   });
 
+  it('43bp: an empty receipt column is damaged while a released NULL column is valid', () => {
+    seedRows(entryRow('e2', 500, null));
+    expect(launch().unreadableAtStart()).toBe(0);
+    seedRows(entryRow('e2', 500, ''));
+    const store = launch();
+    expect(store.getData().entries.map(e => e.id)).toEqual(['e1']);
+    expect(store.unreadableAtStart()).toBe(1);
+    expect(store.receiptsInUse()).toBeNull();
+  });
+
   it('QA re-read R2: a damaged name inside a readable photo list also stops the sweep', () => {
     for (const list of ['[""]', '["kept12345.jpg",""]', '["Kept 12345.JPG"]', '["../x/kept12345.jpg"]', '[7]']) {
       seedRows(entryRow('e2', 500, list));

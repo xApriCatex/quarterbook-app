@@ -178,6 +178,7 @@ test('43bp: a side read that finds the minimum saved book damaged cannot overwri
 test('43bp: a wrong-shaped browser book is unreadable and the original pre-mileage format remains readable', () => {
   const broken = start('{}');
   expect(broken.db.loadProblem()).toBe(1);
+  expect(broken.store.receiptsInUse()).toBeNull();
   const { trips: _olderFormat, ...known } = good();
   const older = start(JSON.stringify(known));
   expect(older.db.loadProblem()).toBe(0);

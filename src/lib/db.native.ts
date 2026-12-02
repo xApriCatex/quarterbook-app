@@ -93,7 +93,7 @@ export function loadAll(): Data {
 export function storedReceipts(): Set<string> | null {
   const names = new Set<string>();
   for (const r of open().getAllSync<{ receipts: unknown }>('SELECT receipts FROM entry')) {
-    if (r.receipts === null || r.receipts === undefined || r.receipts === '') continue;
+    if (r.receipts === null || r.receipts === undefined) continue;
     let list: unknown;
     try { list = JSON.parse(String(r.receipts)); } catch { return null; }
     // QA re-read R2: a name that isn't a well-formed receipt name means the row is damaged and nobody can say which photo

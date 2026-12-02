@@ -14,7 +14,7 @@ export const TABLES: Record<TableName, Col[]> = {
  *  through as it is, so the loader counts the record as damaged instead of quietly emptying it. */
 const listIn = (v: unknown) => (Array.isArray(v) && v.length ? JSON.stringify(v) : null);
 const listOut = (v: unknown) => {
-  if (v === null || v === undefined || v === '') return undefined;
+  if (v === null || v === undefined) return undefined;
   try { return JSON.parse(String(v)) as unknown; } catch { return v; }
 };
 

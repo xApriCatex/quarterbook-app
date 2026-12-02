@@ -70,7 +70,6 @@ export function storedReceipts(): Set<string> | null {
     let parsed: unknown;
     try { parsed = JSON.parse(raw); } catch { return null; }
     const entries = (parsed as { entries?: unknown } | null)?.entries;
-    if (entries === undefined) continue;
     if (!Array.isArray(entries)) return null;
     for (const e of entries) {
       const list = (e as { receipts?: unknown } | null)?.receipts;
