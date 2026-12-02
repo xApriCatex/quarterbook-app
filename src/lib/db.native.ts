@@ -26,6 +26,8 @@ function open(): SQLite.SQLiteDatabase {
 // scrubbed, before deleting anything, and clears the note only once the scrub worked. A scrub the file was too busy for,
 // or an app closed halfway, is then finished at the next launch instead of waiting for another Delete everything.
 const TIDY_OWED = 'tidy_owed';
+let cleanupOwed = false;
+export const cleanupPending = () => cleanupOwed;
 
 function tidy(d: SQLite.SQLiteDatabase) {
   d.execSync('VACUUM');
@@ -35,10 +37,21 @@ function tidy(d: SQLite.SQLiteDatabase) {
 
 function finishTidy(d: SQLite.SQLiteDatabase) {
   try {
-    if (!d.getAllSync<{ key: string }>('SELECT * FROM meta').some(r => r.key === TIDY_OWED)) return;
+    if (!cleanupOwed && !d.getAllSync<{ key: string }>('SELECT * FROM meta').some(r => r.key === TIDY_OWED)) return;
+    cleanupOwed = true;
     d.execSync('PRAGMA secure_delete = ON');
     tidy(d);
+    cleanupOwed = false;
   } catch (e) { console.warn('storage tidy at launch', e); /* the records are fine; the next launch tries again */ }
+}
+
+export function retryCleanup() {
+  if (cleanupOwed) finishTidy(open());
+  return !cleanupOwed;
+}
+
+export function checkWritable() {
+  open().runSync('UPDATE setting SET value = value WHERE 0');
 }
 
 // Each step runs once, in order; never edit an old step, add a new one.
@@ -141,5 +154,6 @@ export function wipe(d: Data) {
   replaceAll(d);
   problem = 0;
   // The records are already gone; a file still busy here is scrubbed at the next launch, so this never undoes the delete.
-  try { tidy(db); } catch (e) { console.warn('storage tidy', e); }
+  cleanupOwed = true;
+  finishTidy(db);
 }

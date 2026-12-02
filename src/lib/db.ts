@@ -89,9 +89,29 @@ export function replaceAll(d: Data) {
   write(d);
 }
 
+let cleanupOwed = false;
+export const cleanupPending = () => cleanupOwed;
+export function retryCleanup() {
+  if (!cleanupOwed) return true;
+  try {
+    const s = storage();
+    if (!s) return false;
+    s.removeItem(RESCUE_KEY);
+    cleanupOwed = false;
+  } catch { /* the book is already saved; leave the cleanup owed */ }
+  return !cleanupOwed;
+}
+
+export function checkWritable() {
+  const s = storage();
+  if (!s) throw new Error(SAVE_FAILED);
+  s.setItem(KEY, s.getItem(KEY) ?? JSON.stringify(empty()));
+}
+
 /** Delete everything: the records, and the copy of damaged data kept aside, so nothing about the user stays behind. */
 export function wipe(d: Data) {
   write(d);
-  storage()?.removeItem(RESCUE_KEY);
   problem = 0;
+  cleanupOwed = true;
+  retryCleanup();
 }

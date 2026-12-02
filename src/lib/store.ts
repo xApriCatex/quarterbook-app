@@ -54,14 +54,35 @@ const listeners = new Set<() => void>();
 
 /** Tries the read again; on success the real records replace the stand-in. */
 export function retryRead(): boolean {
-  if (!readFailed && !db.loadProblem()) return true;
+  if (!readFailed && !db.loadProblem()) return retrySaving();
   let next: Data;
   try { next = sorted(db.loadAll()); } catch { return false; }
   justRecovered = readFailed && !db.loadProblem();
   readFailed = false;
   setNotice({ readFailed: false, problem: db.loadProblem(), deleted: null });
   commit(next);
-  return !db.loadProblem();
+  return !db.loadProblem() && retrySaving();
+}
+
+const cleanups = new Map<string, () => boolean>();
+export function runCleanup(name: string, work: () => boolean) {
+  let done = false;
+  try { if (!readFailed && !notice.saveFailed) done = work(); } catch (e) { console.warn('storage cleanup', e); }
+  if (done) cleanups.delete(name); else cleanups.set(name, work);
+  setNotice({ cleanupOwed: db.cleanupPending() || cleanups.size > 0 });
+  changed();
+}
+
+function retrySaving() {
+  if (notice.saveFailed) {
+    try { db.checkWritable(); } catch { return false; }
+    setNotice({ saveFailed: false });
+  }
+  db.retryCleanup();
+  for (const [name, work] of cleanups) runCleanup(name, work);
+  setNotice({ cleanupOwed: db.cleanupPending() || cleanups.size > 0 });
+  changed();
+  return !notice.cleanupOwed;
 }
 
 const changed = () => listeners.forEach(l => l());
@@ -108,18 +129,12 @@ export const unreadableAtStart = () => db.loadProblem();
 // What the message bar shows. Kept as one value that is replaced on every change, so a screen can select it
 // (useNotices) instead of calling into the store while it draws.
 type Deletion = { entry: Entry; at: number };
-type Notice = { deleted: Deletion | null; flash: { text: string; at: number } | null; problem: number; readFailed: boolean; saveFailed: boolean };
-let notice: Notice = { deleted: null, flash: null, problem: readFailed ? 0 : db.loadProblem(), readFailed, saveFailed: false };
+type Notice = { deleted: Deletion | null; flash: { text: string; at: number } | null; problem: number; readFailed: boolean; saveFailed: boolean; cleanupOwed: boolean };
+let notice: Notice = { deleted: null, flash: null, problem: readFailed ? 0 : db.loadProblem(), readFailed, saveFailed: false, cleanupOwed: db.cleanupPending() };
 function setNotice(n: Partial<Notice>) { notice = { ...notice, ...n }; }
 
 export function useNotices(): Notice {
   return useSyncExternalStore(subscribe, () => notice, () => notice);
-}
-
-/** The "some saved data couldn't be read" bar has been read and dismissed. */
-export function dismissProblem() {
-  setNotice({ problem: 0 });
-  changed();
 }
 
 // ---- businesses ----
@@ -270,15 +285,9 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 }
 
 // ---- the whole book ----
-// QA re-read R7: counts every replacement of the whole book (a restore, Delete everything). Work that takes a while before it
-// replaces the book (a restore writing its photos) checks it was not overtaken by another replacement meanwhile.
-let books = 0;
-export const bookCount = () => books;
-
 /** Replaces the whole book. If storage refuses, it throws and nothing (records or settings) has changed. */
 export function replaceAllData(next: Data) {
   store(() => db.replaceAll(next));
-  books++;
   setNotice({ deleted: null, flash: null }); // an Undo from before would bring back an entry from the old book
   commit(sorted(next));
 }
@@ -290,7 +299,6 @@ export function deleteEverything(confirmed?: Data) {
   // A confirmed reset may clear damaged rows. Ordinary saves leave them in place.
   if (readFailed || justRecovered) store(() => db.wipe(next));
   else write(() => db.wipe(next));
-  books++;
-  setNotice({ deleted: null, flash: null, problem: 0 });
+  setNotice({ deleted: null, flash: null, problem: 0, cleanupOwed: db.cleanupPending() || cleanups.size > 0 });
   commit(next);
 }

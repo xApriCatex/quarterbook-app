@@ -13,7 +13,8 @@ const problemText = (k: number) =>
 export function SaveWarning() {
   const n = useNotices();
   const st = useSt();
-  const message = n.saveFailed ? SAVE_FAILED : n.readFailed ? READ_FAILED_BAR : n.problem ? problemText(n.problem) : '';
+  const message = n.saveFailed ? SAVE_FAILED : n.readFailed ? READ_FAILED_BAR : n.problem ? problemText(n.problem)
+    : n.cleanupOwed ? 'Your book was cleared. Quarterbook still needs to remove some old copies.' : '';
   useEffect(() => {
     if (message && Platform.OS !== 'android') AccessibilityInfo.announceForAccessibility(message);
   }, [message]);

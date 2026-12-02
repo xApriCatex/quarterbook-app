@@ -4,7 +4,7 @@ import { SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EntryRow } from '@/components/entry-row';
-import { Notices } from '@/components/notices';
+import { Notices, SaveWarning } from '@/components/notices';
 import { Chip, Chips, HEADING_MAX, Muted, Title } from '@/components/ui';
 import { fmtMoney } from '@/lib/money';
 import { choiceNames, type Entry } from '@/lib/model';
@@ -48,6 +48,7 @@ export default function Entries() {
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 4 }}>
             <Title>Entries</Title>
+            <SaveWarning />
             <Notices />
             {many ? (
               <Chips>

@@ -127,7 +127,7 @@ test('the entry is saved even when remembering its source for next time fails', 
   expect(store.getData().entries.find(x => x.id === e.id)).toEqual(e);
 });
 
-test('damaged stored data: good rows shown, a copy kept aside, and the next save does not destroy the copy', () => {
+test('damaged stored data: good rows shown, a copy kept aside, and ordinary saves are refused', () => {
   const d = good();
   const broken = { ...d, entries: [...d.entries, { ...d.entries[0], id: 'bad', amount: '12.50' }, { ...d.entries[1], id: 'bad2', date: '2027-02-30' }] };
   const text = JSON.stringify(broken);
@@ -136,7 +136,7 @@ test('damaged stored data: good rows shown, a copy kept aside, and the next save
   expect(store.unreadableAtStart()).toBe(2);
   expect(store.getData().entries.map(e => e.id).sort()).toEqual(['e1', 'e2', 'e3', 'e4']);
   expect(ls.getItem(RESCUE)).toBe(text);
-  store.saveEntry(input);
+  expect(() => store.saveEntry(input)).toThrow(store.READ_FAILED);
   expect(ls.getItem(RESCUE)).toBe(text);
 });
 
