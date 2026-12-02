@@ -183,6 +183,28 @@ test('43dm: a whole-book confirmation cannot delete new data added since the dra
   expect(store.getData().entries).toContain(entry);
 });
 
+test('43dr/43dv: the oldest pending save controls the warning and blocks cleanup and deletion until settled', async () => {
+  jest.useFakeTimers();
+  try {
+    const { store } = start(JSON.stringify(good()));
+    const first = store.beginPendingSave();
+    await jest.advanceTimersByTimeAsync(2500);
+    const second = store.beginPendingSave();
+    expect(store.receiptsInUse()).toBeNull();
+    expect(() => store.deleteEverything()).toThrow(store.SAVING);
+    expect(store.saveTakingTime()).toBe(false);
+    await jest.advanceTimersByTimeAsync(500);
+    expect(store.saveTakingTime()).toBe(true);
+    first();
+    expect(store.saveTakingTime()).toBe(false);
+    await jest.advanceTimersByTimeAsync(2500);
+    expect(store.saveTakingTime()).toBe(true);
+    second();
+    expect(store.saveTakingTime()).toBe(false);
+    expect(store.receiptsInUse()).toBeInstanceOf(Set);
+  } finally { jest.useRealTimers(); }
+});
+
 test('stored text that is not JSON at all is kept aside and the book starts empty, with the notice', () => {
   const { store, db } = start('{"businesses":[{"id":"b1"');
   expect(db.loadProblem()).toBe(1);
