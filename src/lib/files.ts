@@ -6,7 +6,7 @@ import { type Business, type Data, isReceiptName } from './model';
 import { sharePdf } from './pdf';
 import { isPro, NEEDS_PRO } from './pro';
 import { readReceipts, release, writeReceipts } from './receipts';
-import { getData, replaceAllData } from './store';
+import { beginPendingSave, getData, replaceAllData } from './store';
 import { tidyNow } from './tidy';
 import { yearEndHtml, yearEndName } from './yearend';
 
@@ -31,18 +31,22 @@ export const OVERTAKEN = "The book changed while you were restoring that backup,
 
 export async function applyRestore(r: { data: Data; photos: Photos }, confirmed = getData()): Promise<void> {
   if (confirmed !== getData()) throw new Error(OVERTAKEN);
-  const renamed = await writeReceipts(r.photos);
-  const entries = Object.keys(renamed).length
-    ? r.data.entries.map(e => (e.receipts ? { ...e, receipts: e.receipts.map(n => renamed[n] ?? n) } : e))
-    : r.data.entries;
+  const finished = beginPendingSave();
+  let renamed: Record<string, string> | undefined;
   try {
+    const names = await writeReceipts(r.photos);
+    renamed = names;
+    const entries = Object.keys(names).length
+      ? r.data.entries.map(e => (e.receipts ? { ...e, receipts: e.receipts.map(n => names[n] ?? n) } : e))
+      : r.data.entries;
     // QA re-read R7: Delete everything (or another restore) finished while the photos were written: this older restore
     // must not bring the book back over it.
     if (confirmed !== getData()) throw new Error(OVERTAKEN);
     replaceAllData({ ...r.data, entries });
   } finally {
     // Exactly the holds writeReceipts took: each photo's name once, plus the new name of a renamed one (holds are counted).
-    release([...Object.keys(r.photos).filter(isReceiptName), ...Object.values(renamed)]);
+    if (renamed) release([...Object.keys(r.photos).filter(isReceiptName), ...Object.values(renamed)]);
+    finished();
     tidyNow();
   }
 }
