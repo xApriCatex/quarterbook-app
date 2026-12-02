@@ -250,6 +250,18 @@ test('43dr/43dv: the oldest pending save controls the warning and blocks cleanup
   } finally { jest.useRealTimers(); }
 });
 
+test('43bg: a refused save holds later deletes until Try again checks that the device can save', () => {
+  const { store } = start(JSON.stringify(good()));
+  ls.failFrom = 1;
+  expect(() => store.setSetting('haptics', false)).toThrow(store.SAVE_FAILED);
+  ls.failFrom = Infinity;
+  expect(() => store.removeEntry('e1')).toThrow(store.SAVE_FAILED);
+  expect(store.getData().entries.some(e => e.id === 'e1')).toBe(true);
+  expect(store.retryRead()).toBe(true);
+  store.removeEntry('e1');
+  expect(store.getData().entries.some(e => e.id === 'e1')).toBe(false);
+});
+
 test('stored text that is not JSON at all is kept aside and the book starts empty, with the notice', () => {
   const { store, db } = start('{"businesses":[{"id":"b1"');
   expect(db.loadProblem()).toBe(1);

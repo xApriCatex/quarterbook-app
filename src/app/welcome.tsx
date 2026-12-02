@@ -47,7 +47,7 @@ function Welcome() {
           <Card style={{ gap: 6 }}>
             <Body>· No account and no bank login.</Body>
             <Body>· Kept on this phone, not on any server.</Body>
-            <Body>· Exporting your figures is always free.</Body>
+            <Body>· Quarter packs and the every-entry spreadsheet are always free.</Body>
           </Card>
           <Button label="Get started" big onPress={() => setStep(2)} />
         </>

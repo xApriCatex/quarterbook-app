@@ -141,6 +141,17 @@ it.each(['loading', 'failed'] as const)('43bj: the %s paywall has neither a stal
   }
 });
 
+it('43bk: onboarding promises the free spreadsheets and the paywall lists the year-end PDF as Pro', async () => {
+  mockPro = false;
+  store.replaceAllData(book([]));
+  const intro = await render(<Welcome />);
+  expect(screen.getByText('· Quarter packs and the every-entry spreadsheet are always free.')).toBeTruthy();
+  await intro.unmount();
+  await render(<Pro />);
+  expect(screen.getByText(/The quarter pack and every-entry spreadsheet/)).toBeTruthy();
+  expect(screen.getByText(/A year-end PDF summary for each business/)).toBeTruthy();
+});
+
 it.each([{}, { id: 'gone' }])('43bs/43bm: an Add route without its record offers Back and still shows the save warning (%o)', async params => {
   store.replaceAllData(book([]));
   mockParams = params as Record<string, string>;

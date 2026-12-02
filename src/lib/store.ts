@@ -152,6 +152,7 @@ export function beginPendingSave() {
 
 function waitForSaves() {
   if (pending.size) throw new Error(SAVING);
+  if (notice.saveFailed && !db.loadProblem()) throw new Error(SAVE_FAILED);
 }
 
 export function useNotices(): Notice {
