@@ -350,6 +350,18 @@ describe('QA H7: Cancel while a save is copying photos drops that save', () => {
 });
 
 describe('QA re-read R7: a delete or restore never acts on a book that changed meanwhile', () => {
+  it('43dp: an ordinary edit while the restore copies photos survives the late restore', async () => {
+    const files = jest.requireActual('../files') as typeof import('../files');
+    const receipts = require('../receipts') as typeof import('../receipts');
+    let copied!: (names: Record<string, string>) => void;
+    jest.spyOn(receipts, 'writeReceipts').mockImplementation(() => new Promise(resolve => { copied = resolve; }));
+    const before = store.getData();
+    const run = files.applyRestore({ data: before, photos: {} });
+    store.setSetting('setAsidePct', 40);
+    copied({});
+    await expect(run).rejects.toThrow(files.OVERTAKEN);
+    expect(store.getData().settings.setAsidePct).toBe(40);
+  });
   it('a trip replaced by a restore (same id) after its delete was confirmed is not deleted', () => {
     const t = { ...T('t1', 'b1', 50, '2026-06-01'), updatedAt: 5 };
     store.replaceAllData(book([B('b1', 'Plumbing')], [], [t]));

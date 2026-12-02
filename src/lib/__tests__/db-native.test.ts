@@ -118,6 +118,16 @@ describe('rule 42i on the phone: Delete everything', () => {
     expect(rows('entry')).toBe(0);
   });
 
+  it('43dz: Try again completes an owed scrub without requiring a restart or another Delete everything', () => {
+    const store = seeded();
+    mockSql.failTidy = true;
+    store.deleteEverything();
+    mockSql.failTidy = false;
+    expect(store.retryRead()).toBe(true);
+    expect(rows('meta')).toBe(0);
+    expect(rows('entry')).toBe(0);
+  });
+
   it('42w: a scrub the file was too busy for is noted on the file and finished at the next launch', () => {
     const store = seeded();
     mockSql.failTidy = true;
