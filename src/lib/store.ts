@@ -66,6 +66,7 @@ export function retryRead(): boolean {
 }
 
 const cleanups = new Map<string, () => boolean>();
+let retryRequested = false;
 export function runCleanup(name: string, work: () => boolean) {
   let done = false;
   try { if (!readFailed && !notice.saveFailed && !pending.size) done = work(); } catch (e) { console.warn('storage cleanup', e); }
@@ -75,7 +76,7 @@ export function runCleanup(name: string, work: () => boolean) {
 }
 
 function retrySaving() {
-  if (pending.size) return false;
+  if (pending.size) { retryRequested = true; return false; }
   if (notice.saveFailed) {
     try { db.checkWritable(); } catch { return false; }
     setNotice({ saveFailed: false });
@@ -146,7 +147,11 @@ export function beginPendingSave() {
   return () => {
     clearTimeout(timer);
     if (pending.delete(timer)) publish();
-    if (!pending.size && cleanups.size && !notice.saveFailed) retrySaving();
+    if (pending.size) return;
+    if (retryRequested) {
+      retryRequested = false;
+      retryRead();
+    } else if (cleanups.size && !notice.saveFailed) retrySaving();
   };
 }
 
