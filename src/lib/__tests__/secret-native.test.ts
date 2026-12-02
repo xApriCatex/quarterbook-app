@@ -188,3 +188,26 @@ describe('43be and 43bq: timestamped purchase copies', () => {
     expect([...mockFiles.values()]).toEqual(['0:11\n#kept', '0:11\n#kept']);
   });
 });
+
+describe('check of the 2026-12-02 rule pass: spare-file guards no earlier test caught', () => {
+  it('43bu: a later purchase write never overwrites a purchase copy that cannot be read yet', async () => {
+    mockFiles.set('document/.secret-pro', '[');
+    expect(await settle(secret.writePurchaseSecret('1:10'))).toEqual({ saved: true, complete: false });
+    expect(mockFiles.get('document/.secret-pro')).toBe('[');
+    expect(mockFiles.get('document/.part-secret-pro')).toBe('1:10\n#kept');
+  });
+  it('43bu: a half-written staged spare is never moved over the good spare when the new write then fails', async () => {
+    mockFiles.set('document/.secret-applock', '0\n#kept');
+    mockFiles.set('document/.part-secret-applock', '[');
+    mockState.writes = 'refused';
+    mockState.fileFails = true;
+    expect(await settle(secret.writeSecret('applock', '1'))).toBe(false);
+    expect(mockFiles.get('document/.secret-applock')).toBe('0\n#kept');
+    expect(await settle(secret.readSecret('applock'))).toBe('0');
+  });
+  it('a crash after the new spare was written but before the rename reads the new value, not the old one beside it', async () => {
+    mockFiles.set('document/.secret-applock', '0\n#kept');
+    mockFiles.set('document/.part-secret-applock', '1\n#kept');
+    expect(await settle(secret.readSecret('applock'))).toBe('1');
+  });
+});
