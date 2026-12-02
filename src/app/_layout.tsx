@@ -7,6 +7,7 @@ import { LockGate } from '@/components/lock-gate';
 import { Button, Muted, Title } from '@/components/ui';
 import { startPro } from '@/lib/pro';
 import { finishCleanup } from '@/lib/share';
+import { runCleanup } from '@/lib/store';
 import { startTidy } from '@/lib/tidy';
 import { F, useC } from '@/theme';
 
@@ -25,7 +26,7 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 export default function RootLayout() {
   const c = useC();
   // Rule 42w: a clean-up Delete everything could not finish in an earlier run is finished at launch.
-  useEffect(() => { finishCleanup(); }, []);
+  useEffect(() => { runCleanup('exports', finishCleanup); }, []);
   // Pro: check the purchase with the App Store; and remove receipt photos nothing points at any more (rule 42w).
   useEffect(() => { void startPro(); startTidy(); }, []);
   const base = c.scheme === 'dark' ? DarkTheme : DefaultTheme;

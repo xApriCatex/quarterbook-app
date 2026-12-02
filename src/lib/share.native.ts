@@ -34,11 +34,12 @@ function retry() {
   }
   if (clearPending || fromLastRun) clearCache(); // finishing an old clean-up is not a new Delete everything
   else { for (const f of [...stuck.values()]) remove(f); noteOwed(); }
+  return !clearPending && stuck.size === 0;
 }
 
 /** At launch: finishes a clean-up Delete everything in an earlier run could not complete. */
 export function finishCleanup() {
-  retry();
+  return retry();
 }
 
 // QA H2: one share at a time. Two exports whose names come out the same ("North West", "North-West") would otherwise
@@ -87,6 +88,7 @@ export const wipeCount = () => wipes;
 export function clearFiles() {
   wipes++;
   clearCache();
+  return !clearPending && stuck.size === 0;
 }
 
 function clearCache() {

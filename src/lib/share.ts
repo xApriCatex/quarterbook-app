@@ -9,10 +9,10 @@ export async function shareText(text: string, name: string, mimeType: string): P
   return true;
 }
 
-export function clearFiles() { /* the browser keeps no copies */ }
+export function clearFiles() { return true; /* the browser keeps no copies */ }
 export const wipeCount = () => 0; // nothing is made in the background in the browser
 export const inTurn = <T>(job: () => Promise<T>): Promise<T> => job(); // downloads never share a file
-export function finishCleanup() { /* nothing is ever owed in the browser */ }
+export function finishCleanup() { return true; /* nothing is ever owed in the browser */ }
 
 /** Rule 43ce: ends on every outcome. Cancelled gives null; a file that can't be read is refused in plain words. */
 export async function pickText(): Promise<string | null> {
