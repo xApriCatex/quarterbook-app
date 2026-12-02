@@ -175,6 +175,15 @@ test('43bp: a side read that finds the minimum saved book damaged cannot overwri
   expect(ls.getItem(KEY)).toBe('[');
 });
 
+test('43bp: a wrong-shaped browser book is unreadable and the original pre-mileage format remains readable', () => {
+  const broken = start('{}');
+  expect(broken.db.loadProblem()).toBe(1);
+  const { trips: _olderFormat, ...known } = good();
+  const older = start(JSON.stringify(known));
+  expect(older.db.loadProblem()).toBe(0);
+  expect(older.store.getData().entries).toEqual(expect.arrayContaining(known.entries));
+});
+
 test.each([1, 2])('43dn/43dt: recovery keeps the good spare and empty primary if step %d fails', failFrom => {
   const { db } = start('');
   const raw = JSON.stringify(good());

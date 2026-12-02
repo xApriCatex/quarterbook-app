@@ -11,6 +11,7 @@ const mockLocked = new Set<string>(); // files the system still has open: deleti
 const mockFlaky = new Map<string, number>(); // files whose next N deletes fail (a lock that comes and goes)
 const mockDirs = new Set<string>(); // folders in the cache (the file picker's copies)
 let mockListFails = false;
+let mockNoteFails = false;
 const mockNoteAtDelete: boolean[] = []; // for each cache file deleted: was the clean-up already noted on disk?
 const mockShareAsync = jest.fn(async (_uri: string): Promise<string> => 'sharedAction');
 const mockText = new Map<string, string>(); // what each cache file holds
@@ -39,7 +40,7 @@ jest.mock('expo-file-system', () => {
       mockDisk.delete(this.uri);
       mockText.delete(this.uri);
     }
-    create() { mockDisk.add(this.uri); }
+    create() { if (mockNoteFails && this.uri === 'document/cleanup-owed') throw new Error('disk full'); mockDisk.add(this.uri); }
     write(t: string) { mockText.set(this.uri, t); }
     textSync() {
       if (!mockText.has(this.uri)) throw new Error(`ENOENT: no such file or directory, open '${this.uri}'`);
@@ -70,6 +71,7 @@ beforeEach(() => {
   mockDirs.clear();
   mockNoteAtDelete.length = 0;
   mockListFails = false;
+  mockNoteFails = false;
   mockShareAsync.mockClear();
   mockText.clear();
   mockSent.length = 0;
@@ -98,6 +100,17 @@ it('a cache folder that cannot be listed does not fail Delete everything', () =>
 });
 
 describe('42w: a clean-up that could not finish', () => {
+  it('43dz: a refused cleanup note still reports a failed wipe and lets Try again remove the leftover', () => {
+    mockDisk.add('cache/old pack.csv');
+    mockLocked.add('cache/old pack.csv');
+    mockNoteFails = true;
+    expect(share.clearFiles()).toBe(false);
+    expect(mockDisk.has('document/cleanup-owed')).toBe(false);
+    expect(share.finishCleanup()).toBe(false);
+    mockLocked.clear();
+    expect(share.finishCleanup()).toBe(true);
+    expect(cached()).toEqual([]);
+  });
   it('a file the system still had open during Delete everything is removed on the next share', async () => {
     mockDisk.add('cache/old pack.csv');
     mockLocked.add('cache/old pack.csv');

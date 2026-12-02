@@ -22,7 +22,8 @@ function decode(raw: string) {
   try { parsed = JSON.parse(raw); } catch { parsed = undefined; }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { data: empty(), bad: 1, completeShape: false };
   const completeShape = Array.isArray((parsed as Data).businesses) && Array.isArray((parsed as Data).entries);
-  return { ...checkData(parsed), completeShape };
+  const { data, bad } = checkData(parsed);
+  return { data, bad: completeShape ? bad : Math.max(1, bad), completeShape };
 }
 
 function read(): Data {
