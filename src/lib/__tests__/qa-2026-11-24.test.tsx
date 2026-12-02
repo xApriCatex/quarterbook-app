@@ -595,4 +595,55 @@ describe('check of the 2026-12-02 rule pass: fixes no earlier test caught', () =
     expect(screen.queryByRole('button', { name: /^Category:/ })).toBeNull(); // the list replaced the form
     expect(screen.getAllByText(/Couldn't save/)).toHaveLength(1);
   });
+
+  it('43bh: the app lock switch reads Pro when it is tapped, not when Settings was drawn', async () => {
+    await render(<Settings />);
+    mockPro = false; // a refund lands while Settings is open
+    await act(async () => { fireEvent(screen.getByTestId('switch-lock'), 'valueChange', true); });
+    expect(mockSetLock).not.toHaveBeenCalled();
+    expect(mockRouter.push).toHaveBeenCalledWith('/pro');
+  });
+
+  it('43dm/43dp: Restore passes the book the person saw, so a book changed under the dialog is not replaced', async () => {
+    const { toBackup } = jest.requireActual('../backup') as typeof import('../backup');
+    const share = jest.requireMock('../share') as { pickText: () => Promise<string | null> };
+    const files = jest.requireMock('../files') as { applyRestore: (...a: unknown[]) => Promise<void> };
+    const [pick, apply] = [share.pickText, files.applyRestore];
+    const applied = jest.fn(async (..._a: unknown[]) => {});
+    share.pickText = async () => toBackup(book([B('b7', 'From backup')]));
+    files.applyRestore = applied;
+    try {
+      await render(<Settings />);
+      const drawn = store.getData();
+      (Alert.alert as jest.Mock).mockImplementation((title, _msg, buttons) => {
+        alerts.push(String(title));
+        if (title === 'Restore this backup?') store.replaceAllData(book([B('b8', 'Added meanwhile')]));
+        buttons?.find((x: { style?: string }) => x.style === 'destructive')?.onPress?.();
+      });
+      await act(async () => { fireEvent.press(screen.getByText('Restore from a backup')); });
+      await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+      expect(alerts).toContain('Restore this backup?');
+      expect(applied).toHaveBeenCalledTimes(1);
+      expect(applied.mock.calls[0][1]).toBe(drawn);
+      expect(applied.mock.calls[0][1]).not.toBe(store.getData());
+    } finally { share.pickText = pick; files.applyRestore = apply; }
+  });
+
+  it('43dz: a file cleanup that fails during Delete everything keeps the warning up and Try again finishes it', async () => {
+    const share = jest.requireMock('../share') as { clearFiles: () => unknown; finishCleanup?: () => boolean };
+    const clear = share.clearFiles;
+    const finish = jest.fn(() => true);
+    share.clearFiles = () => false;
+    share.finishCleanup = finish;
+    try {
+      await render(<Settings />);
+      await act(async () => { fireEvent.press(screen.getByText('Delete everything')); });
+      await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+      expect(store.getData().businesses).toHaveLength(0);
+      expect(screen.getByText(/remove some old copies/)).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+      expect(finish).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/remove some old copies/)).toBeNull();
+    } finally { share.clearFiles = clear; delete share.finishCleanup; }
+  });
 });
