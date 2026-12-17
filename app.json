@@ -2,7 +2,7 @@
   "expo": {
     "name": "Quarterbook",
     "slug": "quarterbook",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "quarterbook",
@@ -55,7 +55,10 @@
         {
           "faceIDPermission": "Quarterbook uses Face ID only to unlock the app when you turn on the app lock."
         }
-      ]
+      ],
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
