@@ -1,4 +1,4 @@
-# Upgrade run (APP-CHECKLIST 43ez, 43gl; made by App Pipeline tools/add_upgrade_run.py): the real app as live on the
+# Upgrade run (APP-CHECKLIST 43ez, 43gp; made by App Pipeline tools/add_upgrade_run.py): the real app as live on the
 # App Store (OLD_COMMIT) runs the first robot flows on a simulated iPhone, then the current code is installed over it
 # with its data kept, as an App Store update does; every row the old version saved must be unchanged and the remaining
 # flows run on the carried-over data (e2e/run.sh with E2E_OLD_APP). Re-pin OLD_COMMIT to the live build before each

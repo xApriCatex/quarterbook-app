@@ -550,7 +550,7 @@ describe('43bj, 43bq and 43bu: current offer and durable Pro', () => {
     expect(kit.finished).toBe(1);
   });
 
-  // Codex 1.0.1 read (43gi) replaced "a refund is written over a copy that could not be read": that "0" beat a buyer's
+  // Codex 1.0.1 read (43gm) replaced "a refund is written over a copy that could not be read": that "0" beat a buyer's
   // legacy "1" on every later offline launch. The unread copy is left alone, and the refund is recorded once it reads.
   it('leaves a launch copy that could not be read alone on "not owned", and records the refund once it reads', async () => {
     mockSecrets.set('pro', '1');

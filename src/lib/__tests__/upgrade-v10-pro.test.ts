@@ -1,4 +1,4 @@
-// Update proof for 1.0.1 (APP-CHECKLIST 43ez, 43gl): someone who bought Pro on the live 1.0 (build 2) still has Pro after
+// Update proof for 1.0.1 (APP-CHECKLIST 43ez, 43gp): someone who bought Pro on the live 1.0 (build 2) still has Pro after
 // the App Store updates them to this version. The 1.0 purchase code is copied word for word from the live build's commit
 // (a22910b7) into fixtures/v1.0; it runs first on a fake keychain and a fake documents folder, then this version's code
 // opens what it left. The simulator cannot buy, so this is the purchase half of the upgrade run.
@@ -137,7 +137,7 @@ describe('Pro bought on 1.0 is still on after the update to 1.0.1', () => {
     expect(again.isPro()).toBe(true);
   });
 
-  // Codex 1.0.1 read, finding 1 (43gi): the keychain holding 1.0's "1" does not answer at the first launch after the
+  // Codex 1.0.1 read, finding 1 (43gm): the keychain holding 1.0's "1" does not answer at the first launch after the
   // update and the App Store says "not owned": no "0" may be written that beats the "1" later.
   it('a locked keychain plus a "not owned" answer never overwrites the 1.0 purchase', async () => {
     await boughtOn10();

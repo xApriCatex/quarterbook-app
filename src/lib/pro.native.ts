@@ -117,7 +117,7 @@ let keychainFailed = false;
 // Rule 42a: the store module loaded but its native half refused the first call (the listeners). That is a build without
 // the App Store part, so it never unlocks, not even from a remembered purchase. A store that is merely offline is not this.
 let nativeBroken = false;
-// Codex 1.0.1 read (APP-CHECKLIST 43gi): the remembered purchase was read only after a check had already said "not owned"
+// Codex 1.0.1 read (APP-CHECKLIST 43gm): the remembered purchase was read only after a check had already said "not owned"
 // (an early Restore while a slow keychain answered). The next check decides: "owned" or no answer keeps Pro on, a second
 // "not owned" records the refund.
 let lateCopy = false;
@@ -146,7 +146,7 @@ export async function refresh() {
   // Rule 43ch: "couldn't check" stays only while no check has answered; a real answer clears it.
   if (yes !== null && state.error === CHECK_FAILED) set({ error: null });
   if (owned?.length) return finish(owned, grant(true));
-  // Codex 1.0.1 read (43gi): a copy that could not be read is never overwritten with "not owned": it may hold the
+  // Codex 1.0.1 read (43gm): a copy that could not be read is never overwritten with "not owned": it may hold the
   // purchase (a legacy "1" behind a locked keychain), and a stamped "0" would beat it on every later offline launch.
   // A refund is still recorded once the copy reads, since Pro is then on and the next "not owned" turns it off.
   const saved = yes === false && (isPro() || late) ? revoke() : undefined;
@@ -340,7 +340,7 @@ async function doRestore(): Promise<RestoreResult> {
     // The phone's own list says "not owned" (as a refresh would act on): a Pro this account no longer owns goes off
     // (QA H5) even when the sync with Apple failed. "None found" is said only when the sync worked too; that answer also
     // ends an Ask to Buy wait that was declined.
-    const saved = isPro() ? revoke() : undefined; // never over an unread copy (43gi), as in refresh()
+    const saved = isPro() ? revoke() : undefined; // never over an unread copy (43gm), as in refresh()
     keychainFailed = false;
     if (synced && state.status === 'waiting') set({ status: 'free', error: null });
     await saved;

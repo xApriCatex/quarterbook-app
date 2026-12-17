@@ -57,7 +57,7 @@ done
 echo "Keyboard corrections off:"; defaults read "$PREFS" | grep -E "Keyboard" || true
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b | tail -2
-# Upgrade run (APP-CHECKLIST 43ez, 43gl; added by App Pipeline tools/add_upgrade_run.py): with E2E_OLD_APP set, the
+# Upgrade run (APP-CHECKLIST 43ez, 43gp; added by App Pipeline tools/add_upgrade_run.py): with E2E_OLD_APP set, the
 # version live on the store runs the flows before E2E_SWITCH_BEFORE, then the app under test is installed over it with
 # its data kept, as an App Store update does; after the first flow on the new build every row the old version saved
 # must be unchanged (check_kept_rows.py), and the rest of the flows run on the carried-over data.
