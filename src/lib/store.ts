@@ -316,8 +316,11 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 // ---- the whole book ----
 /** Replaces the whole book. If storage refuses, it throws and nothing (records or settings) has changed. */
 export function replaceAllData(next: Data) {
-  store(() => db.replaceAll(next));
-  setNotice({ deleted: null, flash: null }); // an Undo from before would bring back an entry from the old book
+  // Codex 1.0.1 read: a confirmed restore replaces the whole book, so a few damaged rows (which block ordinary saves)
+  // must not block it, as they did not in 1.0. Only a book that could not be opened at all still refuses.
+  if (readFailed || justRecovered) store(() => db.replaceAll(next));
+  else write(() => db.replaceAll(next));
+  setNotice({ deleted: null, flash: null, problem: 0 }); // an Undo from before would bring back an entry from the old book
   commit(sorted(next));
 }
 

@@ -550,14 +550,21 @@ describe('43bj, 43bq and 43bu: current offer and durable Pro', () => {
     expect(kit.finished).toBe(1);
   });
 
-  it('writes a refund even when the launch copy could not be read and the screen already said free', async () => {
+  // Codex 1.0.1 read (43gi) replaced "a refund is written over a copy that could not be read": that "0" beat a buyer's
+  // legacy "1" on every later offline launch. The unread copy is left alone, and the refund is recorded once it reads.
+  it('leaves a launch copy that could not be read alone on "not owned", and records the refund once it reads', async () => {
     mockSecrets.set('pro', '1');
     mockKeychain = 'broken';
     const pro = load();
     await pro.startPro();
     mockKeychain = 'ok';
     await pro.refresh();
-    expect(mockSecrets.get('pro')).toMatch(/^0(?::\d+)?$/);
+    expect(mockSecrets.get('pro')).toBe('1');
+    expect(pro._state().error).toBeNull(); // the App Store answered, so "couldn't check" is not shown
+    const next = load();
+    await next.startPro();
+    expect(next.isPro()).toBe(false);
+    expect(mockSecrets.get('pro')).toMatch(/^0:\d+$/);
   });
 
   it.each([false, true])('rechecks a purchase sheet answer that conflicts with a newer refund (offline %s)', async offline => {

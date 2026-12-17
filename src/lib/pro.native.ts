@@ -117,12 +117,17 @@ let keychainFailed = false;
 // Rule 42a: the store module loaded but its native half refused the first call (the listeners). That is a build without
 // the App Store part, so it never unlocks, not even from a remembered purchase. A store that is merely offline is not this.
 let nativeBroken = false;
+// Codex 1.0.1 read (APP-CHECKLIST 43gi): the remembered purchase was read only after a check had already said "not owned"
+// (an early Restore while a slow keychain answered). The next check decides: "owned" or no answer keeps Pro on, a second
+// "not owned" records the refund.
+let lateCopy = false;
 
 export async function refresh() {
   const check = startCheck();
   if (unsaved && cache) void remember(cache[0] === '1' ? '1' : '0');
   if (!(await connect())) {
     if (!current(check, null)) return;
+    if (lateCopy && iap && !nativeBroken) { lateCopy = false; set({ status: 'owned' }); return; }
     if (state.status === 'checking') set({ status: 'free' });
     if (!iap || nativeBroken) {
       // Only this phone's view changes: the remembered purchase stays in the keychain for a proper build.
@@ -135,10 +140,17 @@ export async function refresh() {
   const owned = await purchases();
   const yes = owned === null ? null : owned.length > 0;
   if (!current(check, yes)) return;
+  const late = lateCopy;
+  lateCopy = false;
+  if (yes === null && late && !nativeBroken) set({ status: 'owned' });
   // Rule 43ch: "couldn't check" stays only while no check has answered; a real answer clears it.
   if (yes !== null && state.error === CHECK_FAILED) set({ error: null });
   if (owned?.length) return finish(owned, grant(true));
-  const saved = yes === false && (isPro() || keychainFailed) ? revoke() : undefined;
+  // Codex 1.0.1 read (43gi): a copy that could not be read is never overwritten with "not owned": it may hold the
+  // purchase (a legacy "1" behind a locked keychain), and a stamped "0" would beat it on every later offline launch.
+  // A refund is still recorded once the copy reads, since Pro is then on and the next "not owned" turns it off.
+  const saved = yes === false && (isPro() || late) ? revoke() : undefined;
+  if (yes === false) keychainFailed = false; // the App Store has answered: "couldn't check" no longer applies
   // Ask to Buy declined (or left to lapse): Apple answered "not owned", so the wait is over and Buy works again.
   if (yes === false && state.status === 'waiting') set({ status: 'free', error: null });
   if (state.status === 'checking') set({ status: 'free', error: yes === null && keychainFailed ? CHECK_FAILED : state.error });
@@ -242,6 +254,7 @@ export async function startPro() {
   }
   // Rule 42a: a copy of the app built without the App Store part never unlocks, not even from a remembered purchase.
   if (cached?.[0] === '1' && seen === changes && answered === 0 && iap) set({ status: 'owned' });
+  else if (cached?.[0] === '1' && iap && !isPro()) lateCopy = true;
   await refresh();
   await loadPrice();
 }
@@ -327,7 +340,8 @@ async function doRestore(): Promise<RestoreResult> {
     // The phone's own list says "not owned" (as a refresh would act on): a Pro this account no longer owns goes off
     // (QA H5) even when the sync with Apple failed. "None found" is said only when the sync worked too; that answer also
     // ends an Ask to Buy wait that was declined.
-    const saved = isPro() || keychainFailed ? revoke() : undefined;
+    const saved = isPro() ? revoke() : undefined; // never over an unread copy (43gi), as in refresh()
+    keychainFailed = false;
     if (synced && state.status === 'waiting') set({ status: 'free', error: null });
     await saved;
     if (isPro()) return 'restored';

@@ -116,7 +116,7 @@ export function putSetting(key: string, value: unknown) {
 }
 
 export function replaceAll(d: Data) {
-  checkedBook();
+  checkedBook(); // the browser preview keeps 43bp strictly: a damaged book is never written over, not even by a restore
   write(d);
 }
 

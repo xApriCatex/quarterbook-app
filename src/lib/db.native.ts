@@ -141,6 +141,7 @@ export function replaceAll(d: Data) {
     d.trips.forEach(t => put('trip', t));
     Object.entries(d.settings).forEach(([k, val]) => putSetting(k, val));
   });
+  problem = 0; // the damaged rows were replaced with the whole new book
 }
 
 /**

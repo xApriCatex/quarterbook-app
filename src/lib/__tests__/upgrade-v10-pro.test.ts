@@ -8,9 +8,9 @@ type Pro = typeof import('../pro.native');
 
 const mockChain = new Map<string, string>();
 const mockFiles = new Map<string, string>();
-const mockKeychain = { refuseWrites: false };
+const mockKeychain = { refuseWrites: false, readsHang: false };
 jest.mock('expo-secure-store', () => ({
-  getItemAsync: async (k: string) => mockChain.get(k) ?? null,
+  getItemAsync: (k: string) => mockKeychain.readsHang ? new Promise(() => {}) : Promise.resolve(mockChain.get(k) ?? null),
   setItemAsync: async (k: string, v: string) => {
     if (mockKeychain.refuseWrites) throw new Error('keychain busy');
     mockChain.set(k, v);
@@ -39,7 +39,7 @@ const kit = { store: 'owned' as Store, onPurchase: null as null | ((p: P) => Pro
 const mockIap = {
   ErrorCode: { UserCancelled: 'user-cancelled', DeferredPayment: 'deferred-payment', Pending: 'pending' },
   initConnection: () => kit.store === 'never answers' ? new Promise<boolean>(() => {}) : Promise.resolve(kit.store !== 'offline'),
-  getAvailablePurchases: async () => (kit.store === 'owned' ? [PRO] : []),
+  getAvailablePurchases: async () => { if (kit.store === 'offline') throw new Error('offline'); return kit.store === 'owned' ? [PRO] : []; },
   finishTransaction: async () => {},
   restorePurchases: async () => {},
   fetchProducts: async () => [{ id: 'quarterbook.pro', displayPrice: '£19.99' }],
@@ -83,6 +83,7 @@ beforeEach(() => {
   mockChain.clear();
   mockFiles.clear();
   mockKeychain.refuseWrites = false;
+  mockKeychain.readsHang = false;
   kit.onPurchase = null;
 });
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
@@ -134,6 +135,59 @@ describe('Pro bought on 1.0 is still on after the update to 1.0.1', () => {
     const again = load(NEW);
     await again.startPro();
     expect(again.isPro()).toBe(true);
+  });
+
+  // Codex 1.0.1 read, finding 1 (43gi): the keychain holding 1.0's "1" does not answer at the first launch after the
+  // update and the App Store says "not owned": no "0" may be written that beats the "1" later.
+  it('a locked keychain plus a "not owned" answer never overwrites the 1.0 purchase', async () => {
+    await boughtOn10();
+    mockKeychain.readsHang = true;
+    kit.store = 'not owned';
+    jest.useFakeTimers();
+    const pro = load(NEW);
+    const started = pro.startPro();
+    await jest.advanceTimersByTimeAsync(60000);
+    await started;
+    expect(pro.isPro()).toBe(false);
+    expect([...mockFiles.values(), ...mockChain.values()].filter(v => v.startsWith('0'))).toEqual([]);
+    jest.useRealTimers();
+    mockKeychain.readsHang = false;
+    kit.store = 'offline';
+    const again = load(NEW);
+    await again.startPro();
+    expect(again.isPro()).toBe(true);
+  });
+
+  // Finding 2: 1.0 kept the purchase in its spare file; the keychain is slow, and an early Restore gets "not owned"
+  // before the copies are read. The copy arrives late: the App Store is asked again, and with no answer Pro is on.
+  it('a purchase read after an early "not owned" is checked again, and stays on when the App Store cannot answer', async () => {
+    await boughtOn10(true);
+    mockKeychain.readsHang = true;
+    kit.store = 'not owned';
+    jest.useFakeTimers();
+    const pro = load(NEW);
+    const started = pro.startPro();
+    await jest.advanceTimersByTimeAsync(10);
+    expect(await pro.restore()).toBe('none');
+    kit.store = 'offline';
+    await jest.advanceTimersByTimeAsync(60000);
+    await started;
+    expect(pro.isPro()).toBe(true);
+  });
+
+  it('a purchase read after an early "not owned" is turned off when the App Store says "not owned" again', async () => {
+    await boughtOn10(true);
+    mockKeychain.readsHang = true;
+    kit.store = 'not owned';
+    jest.useFakeTimers();
+    const pro = load(NEW);
+    const started = pro.startPro();
+    await jest.advanceTimersByTimeAsync(10);
+    await pro.restore();
+    await jest.advanceTimersByTimeAsync(60000);
+    await started;
+    expect(pro.isPro()).toBe(false);
+    expect([...mockFiles.values()].some(v => /^0:\d+/.test(v))).toBe(true);
   });
 
   it('someone who never bought on 1.0 stays free after the update', async () => {

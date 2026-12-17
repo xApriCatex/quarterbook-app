@@ -44,41 +44,57 @@ name: Pro locked without the App Store
     element: "Restore purchase"
     direction: DOWN
     timeout: 20000
-- assertVisible: "Get Pro.*"
-- takeScreenshot: 09-pro
-
-# No App Store here: asking to buy must come back with Pro still off and the screen still working.
-# The button reads "Get Pro for <price>" when the App Store gave a price, plain "Get Pro" when it did not.
-- tapOn: "Get Pro.*"
-# The simulator has no Apple account, so Apple's own "Sign in to Apple Account" box comes up over the app (seen in
-# run 43989375048; Apple writes "Apple Account" with a non-breaking space, hence the dot). Cancel it as a person without the account would; it can come back more than once.
-# The button stays on screen underneath, so wait for an answer that only a working button can bring: Apple's box, or
-# the app's own words that the store can't be reached. A button that does nothing fails here (Codex review).
+# 1.0.1: the buy button shows only with an App Store price; without one (usual on a simulator) the screen says so and
+# offers Try again (Codex 1.0.1 read). Either state is right; a blank one is not.
 - extendedWaitUntil:
-    visible: "(Sign in to Apple.Account|Couldn't reach the App Store.*|This copy of Quarterbook can't reach the App Store.*)"
+    visible: "(Get Pro.*|Couldn't load the App Store price\\.)"
     timeout: 30000
-- repeat:
-    while:
-      visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\\.)"
-    times: 4
-    commands:
-      - tapOn: "Cancel"
-      - waitForAnimationToEnd:
-          timeout: 5000
-# The app may then say the purchase did not go through (an OK message) or simply return to the Pro screen.
-- extendedWaitUntil:
-    visible: "(Get Pro.*|OK)"
-    timeout: 60000
-- assertNotVisible: "Pro is on"
-- takeScreenshot: 10-pro-after-buy
+- takeScreenshot: 09-pro
 - runFlow:
     when:
-      visible: "OK"
+      visible: "Couldn't load the App Store price\\."
     commands:
-      - tapOn: "OK"
-- extendedWaitUntil:
-    visible: "Get Pro.*"
-    timeout: 30000
+      # Try again must answer: a price, or the same words back, never a dead screen.
+      - tapOn: "Try again"
+      - extendedWaitUntil:
+          visible: "(Get Pro.*|Couldn't load the App Store price\\.)"
+          timeout: 30000
+- runFlow:
+    when:
+      visible: "Get Pro.*"
+    commands:
+      # No App Store here: asking to buy must come back with Pro still off and the screen still working.
+      # The button reads "Get Pro for <price>" when the App Store gave a price, plain "Get Pro" when it did not.
+      - tapOn: "Get Pro.*"
+      # The simulator has no Apple account, so Apple's own "Sign in to Apple Account" box comes up over the app (seen in
+      # run 43989375048; Apple writes "Apple Account" with a non-breaking space, hence the dot). Cancel it as a person without the account would; it can come back more than once.
+      # The button stays on screen underneath, so wait for an answer that only a working button can bring: Apple's box, or
+      # the app's own words that the store can't be reached. A button that does nothing fails here (Codex review).
+      - extendedWaitUntil:
+          visible: "(Sign in to Apple.Account|Couldn't reach the App Store.*|This copy of Quarterbook can't reach the App Store.*)"
+          timeout: 30000
+      - repeat:
+          while:
+            visible: "(Sign in to Apple.Account|You must enter both your Apple.Account and password\\.)"
+          times: 4
+          commands:
+            - tapOn: "Cancel"
+            - waitForAnimationToEnd:
+                timeout: 5000
+      # The app may then say the purchase did not go through (an OK message) or simply return to the Pro screen.
+      - extendedWaitUntil:
+          visible: "(Get Pro.*|OK)"
+          timeout: 60000
+      - assertNotVisible: "Pro is on"
+      - takeScreenshot: 10-pro-after-buy
+      - runFlow:
+          when:
+            visible: "OK"
+          commands:
+            - tapOn: "OK"
+      - extendedWaitUntil:
+          visible: "Get Pro.*"
+          timeout: 30000
 - tapOn: "Restore purchase"
 # Restore asks Apple to sync; a simulator with no Apple account may first ask to sign in. Say Cancel, as a person
 # without the account would: the app must then still answer in words.
@@ -99,4 +115,4 @@ name: Pro locked without the App Store
 - takeScreenshot: 11-pro-after-restore
 - tapOn: "OK"
 - assertNotVisible: "Pro is on"
-- assertVisible: "Get Pro.*"
+- assertVisible: "(Get Pro.*|Couldn't load the App Store price\\.)"

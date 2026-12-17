@@ -231,6 +231,21 @@ describe('QA C1: a partly readable book never loses the photos of the rows it co
     expect([...store.receiptsInUse()!].sort()).toEqual(['good12345.jpg', 'kept12345.jpg']);
   });
 
+  // Codex 1.0.1 read: one damaged row blocks ordinary saves (so they never overwrite it), but a confirmed restore replaces
+  // the whole book, as it could in 1.0; after it, saves work again.
+  it('a confirmed restore replaces a book with a damaged row, and ordinary saves work after it', () => {
+    seedRows(entryRow('e2', 0, null));
+    const store = launch();
+    expect(store.unreadableAtStart()).toBe(1);
+    expect(() => store.setSetting('haptics', false)).toThrow(store.READ_FAILED);
+    const backup = { trips: [], settings: { ...store.getData().settings }, businesses: store.getData().businesses,
+      entries: [{ id: 'r1', businessId: 'b1', flow: 'in' as const, amount: 100, date: '2026-11-07', category: 'se.turnover', title: '', note: '', createdAt: 1, updatedAt: 1 }] };
+    store.replaceAllData(backup);
+    expect([...mockSql.tables.get('entry')!.keys()]).toEqual(['r1']);
+    store.setSetting('haptics', false);
+    expect(launch().unreadableAtStart()).toBe(0);
+  });
+
   it('a photo list that cannot be read at all stops the sweep (null), instead of guessing which photos are unused', () => {
     seedRows(entryRow('e2', 500, '{not a list'));
     expect(launch().receiptsInUse()).toBeNull();
