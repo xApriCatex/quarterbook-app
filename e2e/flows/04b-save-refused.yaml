@@ -37,9 +37,11 @@ name: A refused save says so and keeps what was typed
 - assertVisible: "Couldn't save: there may be no room left on this phone\\. Nothing was changed\\..*"
 - takeScreenshot: 14a-save-refused
 - tapOn: "OK"
+# 1.0.1: the alert closes; the bar in the editor keeps saying the save failed, with Try again, until a save works.
 - extendedWaitUntil:
-    notVisible: "Couldn't save: there may be no room.*"
+    notVisible: "OK"
     timeout: 10000
+- assertVisible: "Try again"
 # Still in the editor with the sale as typed: nothing was lost on screen either.
 - assertVisible: "New entry"
 - assertVisible: "Amount £77"
