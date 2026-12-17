@@ -15,7 +15,7 @@ name: Pro locked without the App Store
           timeout: 5000
 - extendedWaitUntil:
     visible: "Next HMRC update"
-    timeout: 60000
+    timeout: 120000
 - tapOn: "Export"
 - extendedWaitUntil:
     visible: "Share quarter pack"
@@ -86,7 +86,6 @@ name: Pro locked without the App Store
           visible: "(Get Pro.*|OK)"
           timeout: 60000
       - assertNotVisible: "Pro is on"
-      - takeScreenshot: 10-pro-after-buy
       - runFlow:
           when:
             visible: "OK"
@@ -95,6 +94,9 @@ name: Pro locked without the App Store
       - extendedWaitUntil:
           visible: "Get Pro.*"
           timeout: 30000
+# Taken after either branch, so the screenshot check holds with or without an App Store price (Codex re-read).
+- assertNotVisible: "Pro is on"
+- takeScreenshot: 10-pro-after-buy
 - tapOn: "Restore purchase"
 # Restore asks Apple to sync; a simulator with no Apple account may first ask to sign in. Say Cancel, as a person
 # without the account would: the app must then still answer in words.

@@ -35,11 +35,16 @@ jest.mock('expo-file-system', () => {
 type P = { productId: string; purchaseState?: string };
 const PRO: P = { productId: 'quarterbook.pro', purchaseState: 'purchased' };
 type Store = 'owned' | 'not owned' | 'offline' | 'never answers';
-const kit = { store: 'owned' as Store, onPurchase: null as null | ((p: P) => Promise<void> | void) };
+const kit = { store: 'owned' as Store, onPurchase: null as null | ((p: P) => Promise<void> | void), holds: [] as Promise<P[]>[] };
 const mockIap = {
   ErrorCode: { UserCancelled: 'user-cancelled', DeferredPayment: 'deferred-payment', Pending: 'pending' },
   initConnection: () => kit.store === 'never answers' ? new Promise<boolean>(() => {}) : Promise.resolve(kit.store !== 'offline'),
-  getAvailablePurchases: async () => { if (kit.store === 'offline') throw new Error('offline'); return kit.store === 'owned' ? [PRO] : []; },
+  getAvailablePurchases: async () => {
+    const held = kit.holds.shift();
+    if (held) return held;
+    if (kit.store === 'offline') throw new Error('offline');
+    return kit.store === 'owned' ? [PRO] : [];
+  },
   finishTransaction: async () => {},
   restorePurchases: async () => {},
   fetchProducts: async () => [{ id: 'quarterbook.pro', displayPrice: '£19.99' }],
@@ -85,6 +90,7 @@ beforeEach(() => {
   mockKeychain.refuseWrites = false;
   mockKeychain.readsHang = false;
   kit.onPurchase = null;
+  kit.holds = [];
 });
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
@@ -186,6 +192,56 @@ describe('Pro bought on 1.0 is still on after the update to 1.0.1', () => {
     await pro.restore();
     await jest.advanceTimersByTimeAsync(60000);
     await started;
+    expect(pro.isPro()).toBe(false);
+    expect([...mockFiles.values()].some(v => /^0:\d+/.test(v))).toBe(true);
+  });
+
+  // Codex re-read (2026-12-17): a foreground check asked before the late copy turned up answers "not owned", before or
+  // after the fresh check (offline). It never settles the late copy: the buyer keeps Pro and nothing writes "0".
+  it.each(['before', 'after'] as const)('a check asked before the late purchase copy turned up, answering %s the fresh check, never locks the buyer out', async order => {
+    await boughtOn10(true);
+    mockKeychain.readsHang = true;
+    kit.store = 'not owned';
+    jest.useFakeTimers();
+    const pro = load(NEW);
+    const started = pro.startPro();
+    await jest.advanceTimersByTimeAsync(10);
+    expect(await pro.restore()).toBe('none');
+    let answer!: (v: P[]) => void;
+    // The foreground check's lookup waits. The fresh check the late copy starts gets no answer: it runs out of time
+    // (answering before it) or fails at once with no signal (answering after it).
+    const offline = Promise.reject(new Error('offline'));
+    offline.catch(() => {});
+    kit.holds = [new Promise<P[]>(r => { answer = r; }), order === 'before' ? new Promise<P[]>(() => {}) : offline];
+    const foreground = pro.refresh();
+    for (let t = 0; t < 60000 && kit.holds.length; t += 250) await jest.advanceTimersByTimeAsync(250);
+    expect(kit.holds).toEqual([]); // the keychain read gave up, the spare file's purchase turned up, the fresh check asks
+    if (order === 'before') answer([]);
+    await jest.advanceTimersByTimeAsync(order === 'before' ? 60000 : 10);
+    if (order === 'after') { expect(pro.isPro()).toBe(true); answer([]); }
+    await foreground;
+    await started;
+    await jest.advanceTimersByTimeAsync(10);
+    expect(pro.isPro()).toBe(true);
+    expect([...mockFiles.values(), ...mockChain.values()].filter(v => v.startsWith('0'))).toEqual([]);
+  });
+
+  it('a Restore that says "none found" after the late copy turned up settles it, so it cannot turn Pro on offline later', async () => {
+    await boughtOn10(true);
+    mockKeychain.readsHang = true;
+    kit.store = 'not owned';
+    jest.useFakeTimers();
+    const pro = load(NEW);
+    const started = pro.startPro();
+    await jest.advanceTimersByTimeAsync(10);
+    expect(await pro.restore()).toBe('none');
+    kit.holds = [new Promise<P[]>(() => {})]; // the fresh check started by the late copy never hears back
+    await jest.advanceTimersByTimeAsync(9000);
+    expect(await pro.restore()).toBe('none');
+    kit.store = 'offline';
+    await pro.refresh();
+    await jest.advanceTimersByTimeAsync(60000);
+    void started;
     expect(pro.isPro()).toBe(false);
     expect([...mockFiles.values()].some(v => /^0:\d+/.test(v))).toBe(true);
   });
