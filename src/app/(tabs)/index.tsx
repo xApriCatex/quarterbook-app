@@ -35,7 +35,11 @@ export default function Quarter() {
   return (
     <Screen footer={<View style={[st.footer, lift > 0 && { paddingBottom: 12 + lift }]}><Button label="Add money in or out" big onPress={() => router.push('/add')} /></View>}>
       <View style={[st.top, big && { flexDirection: 'column', alignItems: 'flex-start' }]}>
-        <Muted style={{ flexShrink: 1 }}>Tax year {taxYearLabel(year)} · Quarter {q.n}, {fmtRange(q.start, q.end)}</Muted>
+        {/* Two short lines: as one it wrapped mid-date beside the Settings link. */}
+        <View style={{ flexShrink: 1 }}>
+          <Muted>Tax year {taxYearLabel(year)}</Muted>
+          <Muted>Quarter {q.n}, {fmtRange(q.start, q.end)}</Muted>
+        </View>
         <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="Settings" hitSlop={12}>
           <Text style={st.link}>Settings</Text>
         </Pressable>
